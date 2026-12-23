@@ -8,6 +8,36 @@ AI에게 「강남 피부과 추천해 줘」라고 물어 받은 병원 이름�
 - GenRank.com 개발·영상 공모전 2027 개발 트랙 참가작 (참가자 ilovecodingma)
 - AI 답 출처: [GenRank.com](https://www.genrank.com) API v2 · 등록 자료 출처: 건강보험심사평가원 「전국 병의원 및 약국 현황」
 
+## 실행
+
+Node 22.5 이상이면 된다. Python 3 은 등록 자료와 공유 그림을 다시 만들 때만, Cloudflare 계정은 배포할 때만 쓴다.
+
+```sh
+npm install
+cp .dev.vars.example .dev.vars        # GENRANK_API_KEY 를 채운다
+npm run snapshot -- --live --save ../cache    # API 에서 646문항을 받아 public/data/snap 을 만든다(받은 응답은 ../cache 에 남는다)
+npm run og                             # 쪽마다 공유 그림 (Pillow 필요)
+npm run dev                            # http://127.0.0.1:8787
+npm test                               # 시험 64개, 바깥 호출 없음
+```
+
+배포는 `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠와 시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
+받아 둔 응답으로 다시 만들기, 등록 자료 바꾸기, 갱신을 한 걸음 돌려 보기는 아래 「그 밖의 명령」에 있다.
+
+## 쓴 GenRank.com API 경로
+
+GenRank.com API v2(`https://www.genrank.com/api/v2`)의 세 경로를 쓴다. 사용자의 요청이 API 를 부르는 일은 없고, 쪽은 저장해 둔 응답으로만 그린다. 부르는 코드는 `src/upstream.js` 한 곳이다.
+
+| 경로 | 쓰는 곳 | 호출 수 |
+|---|---|---|
+| `GET /regions?language=ko` | 지역 84곳과 지역마다 측정하는 진료과 목록 | 스냅샷을 만들 때 1번 |
+| `GET /questions/results?slugs=…&language=ko` | 질문 결과(AI별 답, 답에 나온 병원 이름). 지역 질문은 `{진료과}--{지역}` slug 로 묶어 읽는다 | 스냅샷 646문항 = 13번(50개씩). 주간 갱신 때 12개씩 54번 |
+| `GET /runs?language=ko&scope=regional&weeks=3` | 새 주 측정이 끝났는지 | 6시간에 1번 이하 |
+
+- **키**: 서버 비밀값 `GENRANK_API_KEY` 로만 둔다(`wrangler secret put`, 로컬은 `.dev.vars`). `src/upstream.js` 가 `Authorization` 머리말에만 싣고, 오류문·로그·화면·저장소 어디에도 싣지 않는다(`test/render.test.mjs`, `test/site.test.mjs` 가 확인).
+- **저장**: 받은 응답에서 병원 이름과 부른 AI만 뽑아 저장해 두고 쓴다. 처음 값은 Worker 에 함께 올라가는 정적 스냅샷(`public/data/snap`), 그 뒤는 SQLite Durable Object(`src/store.js`, `src/sqlstore.js`).
+- **갱신**: cron(`23 * * * *`)이 한 시간에 한 번 `src/index.js` 의 `scheduled()` 를 깨우고, `WeekStore.tick()`(`src/store.js`)이 `runStep()`(`src/refresh.js`)을 한 걸음 돌린다. `/runs` 로 새 주가 `completed` 인지 보고, 새 주가 나왔으면 저장해 둔 질문을 오래된 것부터 12개씩 다시 읽어 등록 자료와 다시 맞춘다. 걸음마다의 순서는 아래 「새 주 측정이 나오면 다시 읽는 흐름」.
+
 ## 누가 언제 쓰나
 
 AI에게 동네 병원을 물어 이름 몇 개를 받은 사람이, **예약 전화를 걸기 직전**에 연다.
@@ -26,6 +56,38 @@ AI 답에는 이 작은 글씨가 없다. 이 사이트는 AI가 부른 이름�
 6. **이름으로 찾기**(`/find`): AI가 부르지 않은 병원도 등록 자료에서 찾아 같은 간판으로 본다.
 7. **받은 답 확인**(`/check`): 내가 직접 받은 AI 답을 붙여 넣어, 그 글에 나온 병원을 같은 간판으로 본다.
 
+## 휴대폰 화면과 디자인
+
+휴대폰 한 줄 배치가 기본이다(`public/static/site.css` 는 폭 700px 이상일 때만 옆으로 늘린다). 화면 그림은 이 절 아래쪽과 `docs/shots/` 에 있다. 이 서비스를 위해 정한 것:
+
+- **건물 한 채**: 질문 하나가 건물 한 채고 AI가 부른 병원이 층 하나다. 층마다 간판, 그 아래 창. 창 하나가 그 과 전문의 한 명이고 불 켜진 창(노랑 `#ffc94d`)이 등록된 전문의, 꺼진 창 셋이 0명이다. 숫자를 읽기 전에 불빛으로 먼저 보인다.
+- **간판 글자 비율**: 「진료과목 피부과」 글자는 이름 글자의 정확히 절반(`.sign__jr{font-size:.5em}`)이다. 의료법 시행규칙 제42조의 「2분의 1 이내」를 화면 비율로 그대로 옮겼다. 이름이 길면 글자를 줄여 한 줄에 담는다(`.sign--l`, `.sign--xl`).
+- **순서**: 첫 화면은 고르기(지역·진료과) → 받은 답 확인으로 가는 줄 → 이번 주에 센 숫자 → 진료과 줄. 질문 쪽은 한 줄 결론(몇 곳 중 몇 곳) → 출처와 측정 주 → 걸러 보기 → 층 → 가까운 전문의 → 다음 주에 다시 볼 것 → 간판 읽는 법. 전화 단추는 층마다 가장 넓고 짙은 단추 하나다.
+- **색 여섯 가지**(`:root`): 벽 `#d8d2c4`, 글자 `#1c1b19`, 간판 초록 `#0f3d2e`, 틀 `#191a1d`, 불빛 `#ffc94d`, 강조 빨강 `#a12b1f`. 그라데이션·유리 상자·이모지는 쓰지 않는다. 글자 대비(WCAG): 본문 11.4:1, 보조 글자 6.2:1, 간판 글자 11.6:1, 링크 8.1:1, 강조 4.8:1, 초록 단추의 흰 글자 12.2:1.
+- **글자**: 본문 16px(아이폰에서 고르기 상자를 눌러도 화면이 확대되지 않는 크기), 제목은 `clamp(25px, 7vw, 38px)`, 설명 글은 13px 이상, 측정 주 꼬리표가 12px 다. 11px 는 층 번호판과 간판의 작은 글씨(이름 글자의 절반)에만 쓴다. 한글은 낱말에서 끊는다(`word-break: keep-all`).
+- **누르는 곳**: 단추·걸러 보기·차림표 모두 높이 44px 이상(`min-height:44px`), 고르기 상자 48px. 목록 줄은 줄 전체가 누르는 곳이고 줄 끝의 GenRank.com 링크도 줄 높이만큼이다.
+- **여백**: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄(4px) 하나, 벽에는 40px 간격의 옅은 줄눈.
+
+폭 360·390·412px 에서 창 없는 브라우저로 열어 실제로 잰 값이다. 값은 `scripts/phone.py` 가 쓴 것이고 손으로 적은 숫자는 없다. 쪽마다의 표는 [docs/phone.md](docs/phone.md), 원본 값은 `docs/phone.json`.
+
+| 폭 | 가로 넘침(13쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
+|---|---|---|---|---|---|---|---|
+| 360px | 없음 | 0 | 25.2px | 22.68px | 11.34px | 48px | 16px |
+| 390px | 없음 | 0 | 27.3px | 24.57px | 12.285px | 48px | 16px |
+| 412px | 없음 | 0 | 28.84px | 25.956px | 12.978px | 48px | 16px |
+
+| 첫 화면 390px | 질문 쪽 390px | 전문의 없는 층만 390px |
+|---|---|---|
+| ![첫 화면](docs/shots/home-390.png) | ![질문 쪽](docs/shots/question-390.png) | ![걸러 보기](docs/shots/question-zero-390.png) |
+
+| 진료과 쪽 390px | 병원 쪽 390px | 빈 결과 390px |
+|---|---|---|
+| ![진료과 쪽](docs/shots/category-390.png) | ![병원 쪽](docs/shots/clinic-390.png) | ![빈 결과](docs/shots/empty-390.png) |
+
+| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |
+|---|---|
+| ![받은 답 확인](docs/shots/check-390.png) | ![예시 결과](docs/shots/check-result-390.png) |
+
 ## 받은 답 확인 (`/check`)
 
 GenRank.com 이 매주 재는 것은 「정해진 질문에 AI가 한 답」이다. 사람이 실제로 받는 답은 묻는 말과 때에 따라 달라진다.
@@ -41,6 +103,20 @@ GenRank.com 이 매주 재는 것은 「정해진 질문에 AI가 한 답」이�
 - 붙여 넣은 글은 그 요청에서 이름을 찾는 데만 쓴다. 저장하지 않고 로그에도 남기지 않으며, 응답은 `cache-control: no-store` 다.
 - 무료 요금제의 처리 시간 안에 끝내려고 등록 자료 조각(강남구는 3,185줄)을 통째로 풀지 않는다. `scripts/keys.mjs` 가 조각마다 써 둔 열쇠(`{번호}.k.json`: 등록 이름의 전체·본이름·고유명칭)로 견줄 만한 줄만 고르고(`pickCandidates`), 그 줄만 조각 글에서 꺼낸다(`sliceRows`). 이렇게 고른 결과가 통째로 견준 결과와 같은지는 `test/paste.test.mjs` 가 본다.
 - `/check?ex=1` 은 이번 주 측정에서 「강남 피부과 추천해 줘」에 AI가 많이 부른 이름 다섯 개를 넣어 본 예시다. 사람 손으로 지어낸 답이 아니라 측정값에서 가져온 이름이고, 화면에 그렇게 적는다.
+
+## 새 주 측정이 나오면 다시 읽는 흐름
+
+받은 응답은 저장해 두고 쓰고, 새 주 측정이 끝나면 서버가 스스로 다시 읽는다. 사람 손은 들어가지 않는다. 코드를 따라가는 순서:
+
+1. `wrangler.jsonc` 의 cron `23 * * * *` 이 한 시간에 한 번 `src/index.js` 의 `scheduled()` 를 깨운다.
+2. `scheduled()` 가 Durable Object `WeekStore.tick()`(`src/store.js`)을 부르고, `tick()` 이 `runStep()`(`src/refresh.js`)을 한 걸음 돌린다.
+3. `runStep()` 은 6시간에 한 번 `GET /runs` 를 읽고 `latestCompleted()` 로 `completed` 인 가장 새 주를 고른다. 저장해 둔 주보다 새 주면 `latestWeek` 로 적는다.
+4. `pendingSlugs()` 가 새 주보다 오래된 질문을 오래된 순으로 고르고, `allowance()` 가 남은 한도에서 지금 받아도 되는 수를 정한다.
+5. 그 질문들을 `GET /questions/results` 로 12개씩 다시 받아 `buildQuestion()` 으로 등록 자료와 다시 맞추고 `store.putQuestion()` 으로 저장한다. `rebuild()` 가 묶음 숫자(진료과·지역 줄)를 새 주 값으로 다시 센다.
+6. 받을 것이 남았으면 `tick()` 이 20초 뒤 알람을 걸어 다음 묶음을 받는다. 다 받으면 상태가 `current` 가 된다.
+7. 쪽은 `src/data.js` 가 저장소의 새 주 값을 정적 스냅샷 위에 덮어 그린다. 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」가 뜬다.
+
+시험: `test/refresh.test.mjs` 의 「새 주보다 오래된 질문만, 오래된 순으로 고른다」, 「새 주 측정이 끝나면 저장한 질문을 다시 읽어 덮는다」, 「남은 한도에서 받아도 되는 질문 수」, 「키가 없으면 부르지 않고, 한도가 없으면 쉬고, 429 면 기다린다」. 저장한 응답으로 주간 갱신을 끝까지 돌려 보는 법은 아래 「그 밖의 명령」의 `scripts/replay.mjs --next-week`.
 
 ## 이번 스냅샷에서 센 것
 
@@ -67,26 +143,6 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 
 전체 표와 세는 방법은 [docs/facts.md](docs/facts.md). 이 숫자는 병원의 좋고 나쁨이 아니라 **답에 오른 곳의 등록 사실**이다. 전문의가 아니어도 그 과목을 진료할 수 있고, 등록 자료 뒤에 의사가 바뀌었을 수 있다. 그래서 화면은 판정 대신 「전화로 물을 말」을 준다.
 
-## 주소
-
-모든 쪽은 서버(Worker)가 그린 HTML 에 내용이 들어 있다. 자바스크립트가 없어도 읽고 전화·지도 연결이 된다.
-
-| 주소 | 내용 | 그리는 곳 |
-|---|---|---|
-| `/` | 한 줄 설명, 지역·진료과 고르기, 이번 주에 센 것 | `src/render.js` `homeBody` |
-| `/q/{진료과}--{지역}` | 질문 하나: AI가 부른 병원을 층마다 간판으로. `?f=zero` 전문의 없는 곳만, `?f=has` 있는 곳만 | `questionBody`, `floor` |
-| `/h/{병원 id}` | 병원 하나: 등록 자료, AI가 부른 질문 목록, 가까운 전문의 의원 | `clinicBody` |
-| `/c/{진료과}` | 진료과 하나: AI별 비율, 지역별 줄 | `categoryBody` |
-| `/r/{지역}` | 지역 하나: 진료과별 줄 | `regionBody` |
-| `/find` | 시군구·진료과·이름으로 등록 자료에서 찾기 | `findBody` |
-| `/check` | 받은 답 확인: 내가 받은 AI 답을 붙여 넣으면(POST) 글에 나온 병원을 등록 자료와 맞대고, 이번 주 측정에서도 불린 곳인지 알린다. `?ex=1` 예시 | `checkBody`, `src/paste.js` |
-| `/my` | 담아 둔 후보(이 기기에만 저장) | `myBody`, `public/static/app.js` |
-| `/about` | 자료와 방법, 지금 자료 상태 | `aboutBody` |
-| `/sitemap.xml`, `/robots.txt` | 위의 모든 쪽 주소(질문 646, 병원 8,345, 지역 81, 진료과 11). sitemap 은 목록 하나와 묶음 17개(`/sitemap-main.xml`, `/sitemap-h-0.xml`…`f.xml`)로 나눠 낸다. robots 는 막는 것이 없다 | `src/app.js` |
-
-- 쪽마다 제목·설명·canonical·`og:image`(1200×630)가 다르다: `src/render.js` `page()`, 그림은 `scripts/og.py` 가 쪽마다 만들어 `public/og/` 에 둔다(739장).
-- 진료과·지역·질문·병원 주소 규칙은 GenRank.com 의 slug 를 그대로 쓴다. `/q/services-health-dermatology--seoul-gangnam` ↔ `genrank.com/ko-kr/q/services-health-dermatology--seoul-gangnam`.
-
 ## GenRank.com 과 이어지는 곳
 
 - 자료를 보여 주는 곳마다 그 숫자가 나온 GenRank.com 쪽 링크와 측정 주를 붙인다. 링크는 모두 서버가 그린 첫 HTML 에 들어 있다. 주는 「2026년 12월 20일 주」처럼 적는다(`class="wk"`).
@@ -111,37 +167,25 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 - 모든 쪽 아래에 「출처: GenRank.com」과 측정 주, 심평원 출처와 기준 달을 적는다.
 - AI가 부른 횟수를 품질·인기 순위처럼 말하지 않는다. 답 안의 나열 순서(rank)는 저장하지도 보여 주지도 않는다.
 
-## API 를 쓰는 법
+## 주소
 
-쓴 경로는 세 개다. 사용자의 요청이 API 를 부르는 일은 없다(쪽은 저장해 둔 자료로만 그린다).
+모든 쪽은 서버(Worker)가 그린 HTML 에 내용이 들어 있다. 자바스크립트가 없어도 읽고 전화·지도 연결이 된다.
 
-| 경로 | 쓰는 곳 | 호출 수 |
+| 주소 | 내용 | 그리는 곳 |
 |---|---|---|
-| `GET /regions?language=ko` | 지역 84곳과 지역마다 측정하는 진료과 목록 | 스냅샷을 만들 때 1번 |
-| `GET /questions/results?slugs=…&language=ko` | 질문 결과(AI별 답, 답에 나온 병원 이름). 지역 질문은 `{진료과}--{지역}` slug 로 묶어 읽는다 | 스냅샷 646문항 = 13번(50개씩). 주간 갱신 때 12개씩 54번 |
-| `GET /runs?language=ko&scope=regional&weeks=3` | 새 주 측정이 끝났는지 | 6시간에 1번 이하 |
+| `/` | 한 줄 설명, 지역·진료과 고르기, 이번 주에 센 것 | `src/render.js` `homeBody` |
+| `/q/{진료과}--{지역}` | 질문 하나: AI가 부른 병원을 층마다 간판으로. `?f=zero` 전문의 없는 곳만, `?f=has` 있는 곳만 | `questionBody`, `floor` |
+| `/h/{병원 id}` | 병원 하나: 등록 자료, AI가 부른 질문 목록, 가까운 전문의 의원 | `clinicBody` |
+| `/c/{진료과}` | 진료과 하나: AI별 비율, 지역별 줄 | `categoryBody` |
+| `/r/{지역}` | 지역 하나: 진료과별 줄 | `regionBody` |
+| `/find` | 시군구·진료과·이름으로 등록 자료에서 찾기 | `findBody` |
+| `/check` | 받은 답 확인: 내가 받은 AI 답을 붙여 넣으면(POST) 글에 나온 병원을 등록 자료와 맞대고, 이번 주 측정에서도 불린 곳인지 알린다. `?ex=1` 예시 | `checkBody`, `src/paste.js` |
+| `/my` | 담아 둔 후보(이 기기에만 저장) | `myBody`, `public/static/app.js` |
+| `/about` | 자료와 방법, 지금 자료 상태 | `aboutBody` |
+| `/sitemap.xml`, `/robots.txt` | 위의 모든 쪽 주소(질문 646, 병원 8,345, 지역 81, 진료과 11). sitemap 은 목록 하나와 묶음 17개(`/sitemap-main.xml`, `/sitemap-h-0.xml`…`f.xml`)로 나눠 낸다. robots 는 막는 것이 없다 | `src/app.js` |
 
-- **키**: 서버 비밀값 `GENRANK_API_KEY` 로만 둔다(`wrangler secret put`, 로컬은 `.dev.vars`). `src/upstream.js` 가 `Authorization` 머리말에만 싣고, 오류문·로그·화면·저장소 어디에도 싣지 않는다(`test/render.test.mjs`, `test/site.test.mjs` 가 확인).
-- **저장**: 받은 응답에서 병원 이름과 부른 AI만 뽑아 저장해 두고 쓴다. 처음 값은 Worker 에 함께 올라가는 정적 스냅샷(`public/data/snap`), 그 뒤는 SQLite Durable Object(`src/store.js`, `src/sqlstore.js`).
-- **갱신**: 한 시간에 한 번(cron) 깨어나 `/runs` 로 새 주가 `completed` 인지 보고, 새 주가 나왔으면 저장해 둔 질문을 오래된 것부터 다시 읽어 등록 자료와 다시 맞춘다(`src/refresh.js`). 20초에 한 묶음(12문항)씩 받아 18분쯤이면 한 주를 다 받는다. 저장한 응답을 다시 내주는 로컬 서버(`scripts/replay.mjs`)로 646문항 전체가 새 주로 바뀌는 것을 wrangler dev 에서 확인했다.
-- **한도**: 하루치의 20%, 한 달치의 10%는 남긴다(`allowance`). 응답 머리말의 남은 양을 보고 정하므로 일요일처럼 한도가 줄어드는 날에는 조금만 받고 다음 날 잇는다. 429 를 받으면 `Retry-After` 만큼 쉰다. 한 주를 다 받는 데 646문항 + `/runs` 몇 번이 든다.
-- **받는 동안**: 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」, 묶음 쪽에는 두 주가 섞였다는 알림을 띄운다. 지금 상태는 `/api/status` 와 `/about` 에 나온다.
-- 공모전 뒤 한도(하루 100·한 달 1,000)에서는 한 주 전체를 매주 다시 읽지 못한다. 오래된 질문부터 받고, 쪽마다 자기 측정 주를 그대로 적는다.
-- **서버 한도와 둘째 길**: 쪽 하나를 그리는 계산은 개발 PC 에서 잰 값으로 1~4ms 다. Cloudflare 무료 요금제의 요청당 CPU 10ms 에 맞추려고 등록 자료 조각은 방금 쓴 몇 개만 기억하고 sitemap 은 나눠서 낸다. 갱신 한 걸음은 등록 자료와 이름을 맞추느라 수 초가 들어 Durable Object 의 CPU 한도(문서 기준 30초)에 기댄다. 배포한 Worker(무료 요금제)에서 관리용 호출 `POST /admin/refresh?reread=12` 로 재 보니 12문항 한 걸음이 5.4초에 끝났다(2026-12-23). 처음에는 등록 자료 조각을 하나씩 읽다가 한 번의 호출에서 부를 수 있는 횟수(무료 요금제 50번)를 넘어 멈췄고, 조각을 시도마다 한 파일로 묶어(`npm run bundles`) 한 걸음이 읽는 파일을 20개 아래로 줄였다(`test/refresh.test.mjs` 가 확인). 걸음이 한도로 끊기면 `/api/status` 의 `refresh` 가 「갱신 걸음이 끝나지 못하고 끊김」으로 바뀌고, 그때는 밖에서 `npm run snapshot -- --live --save ../cache && npm run og && npm run deploy` 로 같은 일을 한다. 어느 쪽이든 화면에는 실제 측정 주가 적힌다.
-
-## 새 주 측정이 나오면 다시 읽는 흐름
-
-받은 응답은 저장해 두고 쓰고, 새 주 측정이 끝나면 서버가 스스로 다시 읽는다. 사람 손은 들어가지 않는다. 코드를 따라가는 순서:
-
-1. `wrangler.jsonc` 의 cron `23 * * * *` 이 한 시간에 한 번 `src/index.js` 의 `scheduled()` 를 깨운다.
-2. `scheduled()` 가 Durable Object `WeekStore.tick()`(`src/store.js`)을 부르고, `tick()` 이 `runStep()`(`src/refresh.js`)을 한 걸음 돌린다.
-3. `runStep()` 은 6시간에 한 번 `GET /runs` 를 읽고 `latestCompleted()` 로 `completed` 인 가장 새 주를 고른다. 저장해 둔 주보다 새 주면 `latestWeek` 로 적는다.
-4. `pendingSlugs()` 가 새 주보다 오래된 질문을 오래된 순으로 고르고, `allowance()` 가 남은 한도에서 지금 받아도 되는 수를 정한다.
-5. 그 질문들을 `GET /questions/results` 로 12개씩 다시 받아 `buildQuestion()` 으로 등록 자료와 다시 맞추고 `store.putQuestion()` 으로 저장한다. `rebuild()` 가 묶음 숫자(진료과·지역 줄)를 새 주 값으로 다시 센다.
-6. 받을 것이 남았으면 `tick()` 이 20초 뒤 알람을 걸어 다음 묶음을 받는다. 다 받으면 상태가 `current` 가 된다.
-7. 쪽은 `src/data.js` 가 저장소의 새 주 값을 정적 스냅샷 위에 덮어 그린다. 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」가 뜬다.
-
-시험: `test/refresh.test.mjs` 의 「새 주보다 오래된 질문만, 오래된 순으로 고른다」, 「새 주 측정이 끝나면 저장한 질문을 다시 읽어 덮는다」, 「남은 한도에서 받아도 되는 질문 수」, 「키가 없으면 부르지 않고, 한도가 없으면 쉬고, 429 면 기다린다」. 저장한 응답으로 주간 갱신을 끝까지 돌려 보는 법은 아래 「실행」의 `scripts/replay.mjs --next-week`.
+- 쪽마다 제목·설명·canonical·`og:image`(1200×630)가 다르다: `src/render.js` `page()`, 그림은 `scripts/og.py` 가 쪽마다 만들어 `public/og/` 에 둔다(739장).
+- 진료과·지역·질문·병원 주소 규칙은 GenRank.com 의 slug 를 그대로 쓴다. `/q/services-health-dermatology--seoul-gangnam` ↔ `genrank.com/ko-kr/q/services-health-dermatology--seoul-gangnam`.
 
 ## 엮은 자료
 
@@ -168,22 +212,18 @@ B·C·이웃으로 맞춘 411건은 전부 목록으로 뽑아 한 건씩 읽어
 
 한계: 2026년 9월 뒤에 문을 열었거나 이름을 바꾼 곳은 못 찾는다. 등록된 전문의 수는 그 달의 값이다. 이름이 같은 다른 기관으로 잘못 맞출 수 있어, 맞춘 결과를 무작위로 뽑아 보는 도구(`node scripts/sample.mjs 40`)를 두고 뽑힌 짝을 한 건씩 읽어 확인했다.
 
-## 실행
+## API 한도와 서버 한도
 
-Node 22.5 이상, Python 3(등록 자료·공유 그림을 다시 만들 때만), Cloudflare 계정(배포할 때).
+- **걸리는 시간**: 20초에 한 묶음(12문항)씩 받아 18분쯤이면 한 주를 다 받는다. 저장한 응답을 다시 내주는 로컬 서버(`scripts/replay.mjs`)로 646문항 전체가 새 주로 바뀌는 것을 wrangler dev 에서 확인했다.
+- **한도**: 하루치의 20%, 한 달치의 10%는 남긴다(`allowance`). 응답 머리말의 남은 양을 보고 정하므로 일요일처럼 한도가 줄어드는 날에는 조금만 받고 다음 날 잇는다. 429 를 받으면 `Retry-After` 만큼 쉰다. 한 주를 다 받는 데 646문항 + `/runs` 몇 번이 든다.
+- **받는 동안**: 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」, 묶음 쪽에는 두 주가 섞였다는 알림을 띄운다. 지금 상태는 `/api/status` 와 `/about` 에 나온다.
+- 공모전 뒤 한도(하루 100·한 달 1,000)에서는 한 주 전체를 매주 다시 읽지 못한다. 오래된 질문부터 받고, 쪽마다 자기 측정 주를 그대로 적는다.
+- **서버 한도와 둘째 길**: 쪽 하나를 그리는 계산은 개발 PC 에서 잰 값으로 1~4ms 다. Cloudflare 무료 요금제의 요청당 CPU 10ms 에 맞추려고 등록 자료 조각은 방금 쓴 몇 개만 기억하고 sitemap 은 나눠서 낸다. 갱신 한 걸음은 등록 자료와 이름을 맞추느라 수 초가 들어 Durable Object 의 CPU 한도(문서 기준 30초)에 기댄다. 배포한 Worker(무료 요금제)에서 관리용 호출 `POST /admin/refresh?reread=12` 로 재 보니 12문항 한 걸음이 5.4초에 끝났다(2026-12-23). 처음에는 등록 자료 조각을 하나씩 읽다가 한 번의 호출에서 부를 수 있는 횟수(무료 요금제 50번)를 넘어 멈췄고, 조각을 시도마다 한 파일로 묶어(`npm run bundles`) 한 걸음이 읽는 파일을 20개 아래로 줄였다(`test/refresh.test.mjs` 가 확인). 걸음이 한도로 끊기면 `/api/status` 의 `refresh` 가 「갱신 걸음이 끝나지 못하고 끊김」으로 바뀌고, 그때는 밖에서 `npm run snapshot -- --live --save ../cache && npm run og && npm run deploy` 로 같은 일을 한다. 어느 쪽이든 화면에는 실제 측정 주가 적힌다.
 
-```sh
-npm install
-cp .dev.vars.example .dev.vars        # GENRANK_API_KEY 를 채운다
-npm run snapshot -- --live --save ../cache    # API 에서 646문항을 받아 public/data/snap 을 만든다(받은 응답은 ../cache 에 남는다)
-npm run og                             # 쪽마다 공유 그림 (Pillow 필요)
-npm run dev                            # http://127.0.0.1:8787
-npm test
-```
+## 그 밖의 명령
 
 - 이미 받아 둔 응답으로 다시 만들 때는 `npm run snapshot -- --from ../cache` (호출 0번).
 - 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`), `npm run keys`(받은 답 확인이 쓰는 맞추기용 열쇠 `public/data/reg/{시도}/{번호}.k.json`)와 `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`).
-- 배포: `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠와 시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
 - 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`. 주소 끝에 `?reread=12` 를 붙이면 새 주가 없어도 앞의 12문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 볼 수 있다.
 - 한도를 쓰지 않고 갱신을 돌려 보기: `node scripts/replay.mjs ../cache 8798 --next-week` 로 저장한 응답을 다시 내주는 서버를 띄우고, `GENRANK_BASE=http://127.0.0.1:8798` 로 `wrangler dev` 를 띄운다.
 
@@ -206,38 +246,6 @@ npm test
 | 가까운 곳 찾기가 느림·거절·실패 | 4초 뒤 「오래 걸리고 있습니다」, 12초에 그만두고 다시 누르라는 안내, 위치 권한이 꺼졌을 때 안내 | `public/static/app.js` |
 | 복사가 막힌 브라우저 | 단추 아래에 문장을 펼쳐 고른 채로 보여 준다 | `public/static/app.js` |
 | API 한도·오류 | 사용자 화면은 그대로(저장한 자료), 갱신만 쉬고 `/api/status` 에 상태 | `src/refresh.js` |
-
-## 휴대폰 화면
-
-휴대폰 한 줄 배치가 기본이고(`public/static/site.css` 는 폭 700px 이상일 때만 옆으로 늘린다), 폭 360·390·412px 에서 창 없는 브라우저로 실제로 쟀다. 값은 `scripts/phone.py` 가 쓴 것이고 손으로 적은 숫자는 없다. 쪽마다의 표는 [docs/phone.md](docs/phone.md), 원본 값은 `docs/phone.json`.
-
-| 폭 | 가로 넘침(13쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
-|---|---|---|---|---|---|---|---|
-| 360px | 없음 | 0 | 25.2px | 22.68px | 11.34px | 48px | 16px |
-| 390px | 없음 | 0 | 27.3px | 24.57px | 12.285px | 48px | 16px |
-| 412px | 없음 | 0 | 28.84px | 25.956px | 12.978px | 48px | 16px |
-
-| 첫 화면 390px | 질문 쪽 390px | 전문의 없는 층만 390px |
-|---|---|---|
-| ![첫 화면](docs/shots/home-390.png) | ![질문 쪽](docs/shots/question-390.png) | ![걸러 보기](docs/shots/question-zero-390.png) |
-
-| 진료과 쪽 390px | 병원 쪽 390px | 빈 결과 390px |
-|---|---|---|
-| ![진료과 쪽](docs/shots/category-390.png) | ![병원 쪽](docs/shots/clinic-390.png) | ![빈 결과](docs/shots/empty-390.png) |
-
-| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |
-|---|---|
-| ![받은 답 확인](docs/shots/check-390.png) | ![예시 결과](docs/shots/check-result-390.png) |
-
-이 서비스를 위해 정한 것:
-
-- **건물 한 채**: 질문 하나가 건물 한 채고 AI가 부른 병원이 층 하나다. 층마다 간판, 그 아래 창. 창 하나가 그 과 전문의 한 명이고 불 켜진 창(노랑 `#ffc94d`)이 등록된 전문의, 꺼진 창 셋이 0명이다. 숫자를 읽기 전에 불빛으로 먼저 보인다.
-- **간판 글자 비율**: 「진료과목 피부과」 글자는 이름 글자의 정확히 절반(`.sign__jr{font-size:.5em}`)이다. 의료법 시행규칙 제42조의 「2분의 1 이내」를 화면 비율로 그대로 옮겼다. 이름이 길면 글자를 줄여 한 줄에 담는다(`.sign--l`, `.sign--xl`).
-- **순서**: 첫 화면은 고르기(지역·진료과) → 받은 답 확인으로 가는 줄 → 이번 주에 센 숫자 → 진료과 줄. 질문 쪽은 한 줄 결론(몇 곳 중 몇 곳) → 출처와 측정 주 → 걸러 보기 → 층 → 가까운 전문의 → 다음 주에 다시 볼 것 → 간판 읽는 법. 전화 단추는 층마다 가장 넓고 짙은 단추 하나다.
-- **색 여섯 가지**(`:root`): 벽 `#d8d2c4`, 글자 `#1c1b19`, 간판 초록 `#0f3d2e`, 틀 `#191a1d`, 불빛 `#ffc94d`, 강조 빨강 `#a12b1f`. 그라데이션·유리 상자·이모지는 쓰지 않는다. 글자 대비(WCAG): 본문 11.4:1, 보조 글자 6.2:1, 간판 글자 11.6:1, 링크 8.1:1, 강조 4.8:1, 초록 단추의 흰 글자 12.2:1.
-- **글자**: 본문 16px(아이폰에서 고르기 상자를 눌러도 화면이 확대되지 않는 크기), 제목은 `clamp(25px, 7vw, 38px)`, 설명 글은 13px 이상, 측정 주 꼬리표가 12px 다. 11px 는 층 번호판과 간판의 작은 글씨(이름 글자의 절반)에만 쓴다. 한글은 낱말에서 끊는다(`word-break: keep-all`).
-- **누르는 곳**: 단추·걸러 보기·차림표 모두 높이 44px 이상(`min-height:44px`), 고르기 상자 48px. 목록 줄은 줄 전체가 누르는 곳이고 줄 끝의 GenRank.com 링크도 줄 높이만큼이다.
-- **여백**: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄(4px) 하나, 벽에는 40px 간격의 옅은 줄눈.
 
 ## 시험
 
