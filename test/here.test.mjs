@@ -261,6 +261,9 @@ test('/b/{번호}: 위치 없이 건물 한 채를 연다. AI가 부른 곳이 �
   assert.match(r.text, new RegExp(`<link rel="canonical" href="https://ganpan\\.example/b/${id}">`));
   assert.doesNotMatch(r.text, /<meta name="robots" content="noindex/);
   assert.doesNotMatch(r.text, /data-here/);                                                  // 건물 쪽에는 위치를 묻는 단추가 없다
+  // 화면 스크립트가 「지난번에 본 뒤 달라진 층」을 적을 자리와 열쇠(건물 번호·측정 주·이름). 위치로 연 /here 에는 없다
+  assert.match(r.text, new RegExp(`<div class="notice since" id="since" role="status" hidden></div>\\s*<ol class="bldg bldg--here" data-b="${id}" data-week="2026-12-20" data-title="강남구 시험로 10 가람빌딩">`));
+  assert.equal((r.text.match(/data-b="/g) || []).length, 1);                                 // 옆 건물에는 붙이지 않는다
   assert.match(r.text, /<p class="lead">등록 주소가 같은 병·의원을 층 순서대로 세웠습니다\.\s+이 건물에 등록된 병·의원 <b>4곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>2곳<\/b>,/);
   assert.match(r.text, new RegExp(`data-copy="강남구 시험로 10 가람빌딩: 등록된 병·의원 4곳 가운데 이번 주에 AI가 부른 곳은 2곳\\. 층마다 간판 보기 https://ganpan\\.example/b/${id}"`));
   assert.match(r.text, /「강남구 피부과 추천」에 AI 6곳 중 <b>1곳<\/b>/);
@@ -280,6 +283,7 @@ test('/b/{번호}: 위치 없이 건물 한 채를 연다. AI가 부른 곳이 �
 
   // /here 와 병원 쪽에서 건물 쪽으로 이어진다
   const ex = await get('/here');
+  assert.doesNotMatch(ex.text, /data-b="|id="since"/);
   assert.match(ex.text, new RegExp(`<a class="btn" href="/b/${id}">이 건물만 따로 열기</a>`));
   const h = await get('/h/aaaaaaaaaa01');
   assert.match(h.text, /<a class="nb" href="\/b\/[0-9a-f]{12}">같은 건물의 병·의원 보기<\/a>/);

@@ -146,19 +146,27 @@
   function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN) || '{}') || {}; } catch (e) { return {}; } }
   function storeSeen(v) {
     var keys = Object.keys(v).sort(function (a, b) { return (v[b].at || 0) - (v[a].at || 0); });
-    keys.slice(12).forEach(function (k) { delete v[k]; });          // 질문 12개까지만 적어 둔다
+    keys.slice(12).forEach(function (k) { delete v[k]; });          // 질문·건물 12개까지만 적어 둔다
     try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 알림만 없다 */ }
   }
-  var bldg = document.querySelector('.bldg[data-q]');
+  // 건물 쪽(/b/{번호})도 같은 방식으로 적는다: 열쇠는 b/{번호}, 적는 것은 그 건물에서 AI가 부른 층(위치로 연 /here 는 적지 않는다)
+  var bldg = document.querySelector('.bldg[data-q], .bldg[data-b]');
   if (bldg) {
-    var seen = loadSeen(); var slug = bldg.getAttribute('data-q'); var week = bldg.getAttribute('data-week');
+    var isB = bldg.hasAttribute('data-b');
+    var seen = loadSeen(); var slug = isB ? 'b/' + bldg.getAttribute('data-b') : bldg.getAttribute('data-q'); var week = bldg.getAttribute('data-week');
     var now = {};
-    Array.prototype.forEach.call(bldg.querySelectorAll('[data-save]'), function (b) { now[b.getAttribute('data-save')] = b.getAttribute('data-name'); });
+    if (isB) {
+      Array.prototype.forEach.call(bldg.querySelectorAll('li.floor'), function (li) {
+        if (!li.querySelector('.who .ai')) return;
+        var nm = li.querySelector('.sign__nm');
+        now[li.id.replace(/^h-/, '')] = (nm && nm.textContent) || '이름 없음';
+      });
+    } else Array.prototype.forEach.call(bldg.querySelectorAll('[data-save]'), function (b) { now[b.getAttribute('data-save')] = b.getAttribute('data-name'); });
     var prev = seen[slug]; var box = document.getElementById('since');
     if (prev && prev.w && prev.w < week && box) {
       var added = Object.keys(now).filter(function (id) { return !prev.ids[id]; });
       var gone = Object.keys(prev.ids).filter(function (id) { return !now[id]; });
-      var p = el('p', '', '지난번에 이 쪽을 본 것은 ' + weekLabel(prev.w) + ' 측정이었습니다. ');
+      var p = el('p', '', (isB ? '지난번에 이 건물을 본 것은 ' : '지난번에 이 쪽을 본 것은 ') + weekLabel(prev.w) + ' 측정이었습니다. ');
       if (!added.length && !gone.length) p.appendChild(document.createTextNode('그 뒤 새 측정이 나왔지만 AI가 부른 곳은 같습니다.'));
       else {
         p.appendChild(document.createTextNode('그 뒤 새로 불린 곳 ')); p.appendChild(el('b', '', added.length + '곳'));
@@ -182,8 +190,9 @@
     var all = loadSeen(); var cur = recent.getAttribute('data-week') || '';
     var list = Object.keys(all).sort(function (a, b) { return (all[b].at || 0) - (all[a].at || 0); }).slice(0, 4);
     list.forEach(function (k) {
-      var s = all[k]; if (!s || !s.w || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(k)) return;
-      var li = el('li'); var a = el('a', 'rows__a'); a.href = '/q/' + k;
+      var s = all[k]; var isBk = /^b\/[0-9a-f]{12}$/.test(k);
+      if (!s || !s.w || (!isBk && !/^[a-z0-9-]+--[a-z0-9-]+$/.test(k))) return;
+      var li = el('li'); var a = el('a', 'rows__a'); a.href = isBk ? '/' + k : '/q/' + k;
       a.appendChild(el('span', 'rows__n', s.t || k));
       var v = el('span', 'rows__v', weekLabel(s.w) + ' 측정을 봄');
       if (cur && s.w < cur) { v.appendChild(document.createTextNode(' · ')); v.appendChild(el('b', '', '새 측정이 나왔습니다')); }

@@ -12,7 +12,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '16';
+const ASSET_V = '17';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -459,8 +459,9 @@ export function hereTally(b, called, mentions = {}) {
   return { shown: b.floors.length, ai, jr, fresh };
 }
 
-function hereBldg(b, o) {
-  return html`<ol class="bldg bldg--here">${b.floors.map((f) => hereFloor(f, o))}</ol>
+function hereBldg(b, o, mark = null) {
+  // mark: 건물 쪽(/b)의 건물에만 붙인다. 화면 스크립트가 이 기기에 「이 주에 부른 층」을 적어 두고 다음 주에 달라진 층을 알린다
+  return html`<ol class="bldg bldg--here"${mark ? html` data-b="${mark.id}" data-week="${o.week}" data-title="${mark.title}"` : ''}>${b.floors.map((f) => hereFloor(f, o))}</ol>
 ${b.total > b.floors.length ? html`<p class="fine">이 건물에 등록된 병·의원은 ${b.total}곳입니다. 높은 층부터 ${b.floors.length}곳만 그렸습니다.</p>` : ''}`;
 }
 
@@ -499,7 +500,8 @@ ${b0 ? html`<p class="lead">${bldg ? '등록 주소가 같은 병·의원을 층
 <p class="meta">AI 답 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> 질문 ${num(o.qCount)}개 · 등록 자료 ${monthLabel(o.regMonth)}</p>
 <div class="act act--b"><button class="btn" type="button" data-copy="${tell}">이 건물 알리기(글 복사)</button>
 ${bldg ? html`<a class="btn" href="/here">내가 서 있는 건물 보기</a>` : html`<a class="btn" href="${link}">이 건물만 따로 열기</a>`}</div>
-${hereBldg(b0, o)}
+${bldg ? html`<div class="notice since" id="since" role="status" hidden></div>` : ''}
+${hereBldg(b0, o, bldg ? { id: hereBid(b0.key), title: `${hereAddr(b0.key)}${b0.name ? ` ${b0.name}` : ''}` } : null)}
 <p class="fine">층은 등록 주소에 적힌 층·호수대로 놓았습니다. 간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 과목을 가리지 않고 등록된 전문의 한 명, 꺼진 창 셋은 0명. 한의원과 치과는 의과 전문의 자료와 견주지 않아 창을 그리지 않았습니다.</p>
 ${o.list.length > 1 ? html`<section class="side" aria-labelledby="side-h"><h2 class="h2" id="side-h">옆 건물</h2>
 <p class="fine">${bldg ? '이 건물에서 250m 안에 있는 병원 건물입니다.' : '휴대폰이 알려 주는 위치는 수십 미터 어긋날 수 있습니다. 서 있는 건물이 위에 없으면 여기서 찾으세요.'}</p>
@@ -625,9 +627,9 @@ ${ctx.demo ? demoSection(ctx.demo) : ''}
 <p class="alt">AI에게 이미 답을 받았다면 <a href="/check">받은 답을 붙여 넣어 간판으로 읽기</a></p>
 <p class="alt">AI가 부른 병원 여섯 곳, 전문의가 등록된 곳은? <a href="/quiz">이름만 보고 맞혀 보기</a></p>
 <section class="recent" id="recent" data-week="${index.week}" aria-labelledby="recent-h" hidden>
-<h2 class="h2" id="recent-h">지난번에 본 질문</h2>
+<h2 class="h2" id="recent-h">지난번에 본 질문과 건물</h2>
 <ul class="rows" id="recent-l"></ul>
-<p class="fine">본 질문은 이 기기에만 적어 둡니다. 새 주 측정이 나오면 그 질문에서 새로 불린 곳과 빠진 곳을 알려 줍니다.</p>
+<p class="fine">본 질문과 건물 쪽은 이 기기에만 적어 둡니다. 새 주 측정이 나오면 거기서 새로 불린 곳과 빠진 곳을 알려 줍니다.</p>
 </section>
 ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <h2 class="h2" id="fact-h">이번 주에 센 것</h2>
