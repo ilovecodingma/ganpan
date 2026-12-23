@@ -1,0 +1,257 @@
+// GenRank.com 응답(질문 하나의 /questions/results 결과)을 등록 자료와 맞대어 화면용 기록으로 바꾼다.
+// 서버(Durable Object)의 주간 갱신과 scripts/snapshot.mjs 가 같은 코드를 쓴다.
+import { LEAVES, MODEL_IDS, resolveRegion } from './subjects.js';
+import { matchName, prepareRows, parseName, norm } from './match.js';
+
+export function leafOf(slug) {
+  const i = slug.indexOf('--');
+  return i < 0 ? [slug, null] : [slug.slice(0, i), slug.slice(i + 2)];
+}
+
+/** 등록 행에서 이 진료과 전문의 수를 읽는다. 과목을 내걸지 않았으면 null */
+export function specialists(row, leafKey) {
+  const leaf = LEAVES[leafKey];
+  let n = null;
+  for (const k of leaf.subj) {
+    const v = row[10][String(k)];
+    if (v !== undefined) n = (n || 0) + v;
+  }
+  return n;
+}
+
+function contextLines(text, p) {
+  if (!text) return '';
+  const keys = [p.main, p.kind ? p.main.slice(0, p.main.length - p.kind.length) : p.main].filter((k) => k.length >= 2);
+  const out = [];
+  for (const line of text.split(/\n+/)) {
+    const n = norm(line);
+    if (keys.some((k) => n.includes(k))) out.push(line.trim());
+    if (out.length >= 3) break;
+  }
+  return out.join(' ').slice(0, 400);
+}
+
+/**
+ * @param {object} result /questions/results 의 results[] 한 칸
+ * @param {object} region /regions 의 지역
+ * @param {string|null} parentSlug
+ * @param {object} regIndex
+ * @param {(sido: string, i: number) => Promise<object>} loadShard 등록 자료 조각 읽기
+ */
+export async function buildQuestion(result, region, parentSlug, regIndex, loadShard, places = []) {
+  const slug = result.question.slug;
+  const [leafKey] = leafOf(slug);
+  const parts = resolveRegion(region, parentSlug, regIndex);
+  const cands = [];
+  for (const part of parts) cands.push(...prepareRows(await loadShard(part.sido, part.i)));
+  const byId = new Map(cands.map((c) => [c.id, c]));
+  const sidoLevel = region.level === 'sido';
+  // 시군구 질문에서 못 찾은 이름은 같은 시도의 다른 시군구에서 한 번 더 찾는다(이웃 구에 있는 병원을 부르는 답이 있다)
+  let wider = null;
+  const widen = async () => {
+    if (wider) return wider;
+    wider = [];
+    const sido = parts.length ? parts[0].sido : parentSlug;
+    const own = new Set(parts.map((x) => x.i));
+    const n = ((regIndex.sidos || {})[sido] || []).length;
+    for (let i = 0; i < n; i++) if (!own.has(i)) wider.push(...prepareRows(await loadShard(sido, i)));
+    for (const c of wider) byId.set(c.id, c);
+    return wider;
+  };
+  const words = [region.name_ko, ...(region.aliases || []), region.slug];
+  const models = (result.models || []).map((m) => m.model_id);
+  const order = MODEL_IDS.filter((m) => models.includes(m)).concat(models.filter((m) => !MODEL_IDS.includes(m)));
+  const items = new Map();
+  let answers = 0; let said = 0; let measured = '';
+  for (const a of result.responses || []) {
+    if (a.status !== 'ok') continue;
+    answers++;
+    const text = a.response_text || '';
+    if (text.includes('전문의')) said++;
+    if (a.measured_at && a.measured_at > measured) measured = a.measured_at;
+    const mi = order.indexOf(a.model_id);
+    for (const e of a.entities || []) {
+      let it = items.get(e.name);
+      if (!it) {
+        const ctx = contextLines(text, parseName(e.name));
+        let m = matchName(e.name, cands, { words, context: ctx, strict: sidoLevel, places });
+        let out = 0;
+        if (m.status === 'none' && !sidoLevel) {
+          const m2 = matchName(e.name, await widen(), { words, context: ctx, strict: true, needPlace: true, places });
+          if (m2.status === 'one') { m = m2; out = 1; }
+        }
+        it = { n: e.name, e: e.slug || null, m: [], r: 99, st: m.status };
+        if (m.status === 'one') { it.id = m.id; it.lv = m.lv; if (m.renamed) it.rn = 1; if (out) it.out = 1; }
+        if (m.status === 'many') it.ids = m.ids;
+        items.set(e.name, it);
+      }
+      if (!it.m.includes(mi)) it.m.push(mi);
+      if (typeof e.rank === 'number' && e.rank < it.r) it.r = e.rank;
+    }
+  }
+  // 같은 기관으로 맞은 이름은 하나로 합친다(AI마다 조금씩 다르게 부른 경우)
+  const merged = new Map(); const list = [];
+  for (const it of items.values()) {
+    if (it.st === 'one' && merged.has(it.id)) {
+      const o = merged.get(it.id);
+      for (const x of it.m) if (!o.m.includes(x)) o.m.push(x);
+      o.r = Math.min(o.r, it.r);
+      (o.aka || (o.aka = [])).push(it.n);
+      if (it.rn) o.rn = 1;
+      continue;
+    }
+    if (it.st === 'one') merged.set(it.id, it);
+    list.push(it);
+  }
+  for (const it of list) it.m.sort((x, y) => x - y);
+  list.sort((x, y) => y.m.length - x.m.length || x.r - y.r || x.n.localeCompare(y.n, 'ko'));
+  // AI 답 안의 나열 순서는 정렬에만 쓰고 저장하지 않는다(순위처럼 읽히지 않게, 지수를 필요한 만큼만 싣게)
+  for (const it of list) delete it.r;
+  const hosp = {};
+  for (const it of list) {
+    const ids = it.st === 'one' ? [it.id] : it.st === 'many' ? it.ids : [];
+    for (const id of ids) { const c = byId.get(id); if (c) hosp[id] = [...c.row, c.sgg]; }
+  }
+  return {
+    slug, leaf: leafKey, region: region.slug, sido: region.level === 'sido' ? region.slug : parentSlug, text: result.question.text, week: result.week_start, measured,
+    models: order, answers, said, items: list, hosp,
+  };
+}
+
+/** 질문 기록 하나의 집계 */
+export function tally(q) {
+  const t = { names: 0, one: 0, has: 0, zero: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} };
+  for (const it of q.items) {
+    if (it.st === 'skip') { t.skip++; continue; }
+    t.names++;
+    if (it.st === 'many') t.many++;
+    else if (it.st === 'none') t.none++;
+    else {
+      t.one++;
+      const row = q.hosp[it.id];
+      const sp = specialists(row, q.leaf);
+      const has = (sp || 0) > 0;
+      if (has) t.has++; else t.zero++;
+      if (it.rn && !has) t.renamed++;
+      if (has && !signHasSubject(row[1], q.leaf)) t.hidden++;
+      for (const mi of it.m) {
+        const id = q.models[mi];
+        const b = t.byModel[id] || (t.byModel[id] = { one: 0, zero: 0 });
+        b.one++; if (!has) b.zero++;
+      }
+    }
+  }
+  return t;
+}
+
+const SIGN_WORDS = [['피부과'], ['성형외과'], ['정형외과'], ['안과'], ['이비인후과'], ['비뇨의학과', '비뇨기과'], ['산부인과', '여성'], ['소아청소년과', '소아과', '소아'], ['정신건강의학과', '신경정신과', '정신과']];
+/** 등록 이름(간판)에 이 진료과 낱말이 들어 있는가 */
+export function signHasSubject(name, leafKey) {
+  const n = norm(name);
+  return LEAVES[leafKey].subj.some((k) => SIGN_WORDS[k].some((w) => n.includes(w)));
+}
+
+/** 지역 별칭 → 시군구. 시도 단위 질문에서 「서면점」「상무점」 같은 지점 낱말을 가르는 데 쓴다 */
+export function placesOf(regions, regIndex) {
+  const byId = new Map(regions.map((r) => [r.id, r]));
+  const out = {};
+  for (const r of regions) {
+    if (r.level === 'sido' || !r.parent_id || !byId.get(r.parent_id)) continue;
+    const sido = byId.get(r.parent_id).slug;
+    const sggs = resolveRegion(r, sido, regIndex).map((x) => x.sgg);
+    if (!sggs.length) continue;
+    const words = [r.name_ko, ...(r.aliases || [])].map((w) => norm(w).replace(/(시|군|구|동|읍|면)$/, '')).filter((w) => w.length >= 2);
+    (out[sido] || (out[sido] = [])).push({ words: [...new Set(words)], sggs });
+  }
+  return out;
+}
+
+/** 진료과 하나의 {질문: [[병원 id, 전문의 있음 1/0]]} 에서 중복 없는 병원 수를 센다 */
+export function uniqueCounts(pairsOfLeaf) {
+  const seen = new Map();
+  for (const list of Object.values(pairsOfLeaf)) for (const [id, has] of list) seen.set(id, has);
+  let zero = 0;
+  for (const has of seen.values()) if (!has) zero++;
+  return { one: seen.size, zero };
+}
+
+const SUM_KEYS = ['names', 'one', 'has', 'zero', 'many', 'none', 'skip', 'renamed', 'hidden'];
+/**
+ * 질문별 집계를 진료과별로 모은다. 스냅샷 만들기와 주간 갱신이 같은 함수를 쓴다.
+ * @param {Record<string, {week: string, answers: number, said: number, tally: object}>} per 질문 slug → 집계
+ * @param {Record<string, Record<string, [string, number][]>>} pairs 진료과 → 질문 → [[병원 id, 전문의 있음]]
+ */
+export function aggregate(per, pairs) {
+  const leaves = {}; const qs = {}; let week = '';
+  for (const slug of Object.keys(per).sort()) {
+    const p = per[slug]; const t = p.tally; const [leaf] = leafOf(slug);
+    if (p.week > week) week = p.week;
+    qs[slug] = [p.week, t.names, t.one, t.zero, t.many, t.none, p.answers];
+    const a = leaves[leaf] || (leaves[leaf] = { q: 0, answers: 0, said: 0, names: 0, one: 0, has: 0, zero: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} });
+    a.q++; a.answers += p.answers; a.said += p.said;
+    for (const k of SUM_KEYS) a[k] += t[k] || 0;
+    for (const [m, b] of Object.entries(t.byModel || {})) { const x = a.byModel[m] || (a.byModel[m] = { one: 0, zero: 0 }); x.one += b.one; x.zero += b.zero; }
+  }
+  for (const leaf of Object.keys(leaves)) leaves[leaf].uniq = uniqueCounts(pairs[leaf] || {});
+  return { week, leaves, qs };
+}
+
+/** 질문 기록에서 (병원 id, 전문의 있음) 짝과 병원별 언급을 뽑는다 */
+export function pairsAndMentions(q, modelIds) {
+  const pairs = []; const mentions = [];
+  for (const it of q.items) {
+    if (it.st !== 'one') continue;
+    const row = q.hosp[it.id];
+    pairs.push([it.id, (specialists(row, q.leaf) || 0) > 0 ? 1 : 0]);
+    mentions.push({ id: it.id, row, m: [q.slug, it.n, it.m.map((i) => modelIds.indexOf(q.models[i]))] });
+  }
+  return { pairs, mentions };
+}
+
+/**
+ * 질문 결과 한 묶음으로 스냅샷 파일 한 벌을 만든다(디스크에 쓰지 않는다).
+ * 돌려주는 files 의 키는 public/data/snap 아래 경로: q/{slug}.json, h/{앞 두 글자}.json, pairs/{leaf}.json, tallies.json, index.json, regions.json, ids.json
+ * @param {{results: Map<string, any>, regions: any[], regIndex: any, loadShard: Function, now?: Date}} o
+ */
+export async function assemble({ results, regions, regIndex, loadShard, now = new Date() }) {
+  const byId = new Map(regions.map((r) => [r.id, r]));
+  const places = placesOf(regions, regIndex);
+  const files = {}; const per = {}; const pairs = {}; const clinics = new Map();
+  const slugs = [...results.keys()].filter((s) => s.includes('--') && LEAVES[s.split('--')[0]]).sort();
+  let questions = 0;
+  for (const slug of slugs) {
+    const res = results.get(slug);
+    const region = byId.get(res.question.region_id);
+    if (!region) continue;
+    const parent = region.parent_id ? byId.get(region.parent_id).slug : null;
+    const sido = parent || region.slug;
+    const q = await buildQuestion(res, region, parent, regIndex, loadShard, places[sido] || []);
+    q.tally = tally(q);
+    files[`q/${slug}.json`] = q; questions++;
+    per[slug] = { week: q.week, answers: q.answers, said: q.said, tally: q.tally };
+    const pm = pairsAndMentions(q, MODEL_IDS);
+    (pairs[q.leaf] || (pairs[q.leaf] = {}))[slug] = pm.pairs;
+    for (const x of pm.mentions) {
+      let c = clinics.get(x.id);
+      if (!c) { c = { row: x.row, sido, m: [] }; clinics.set(x.id, c); }
+      c.m.push(x.m);
+    }
+  }
+  const agg = aggregate(per, pairs);
+  const index = { week: agg.week, built: now.toISOString(), regMonth: regIndex.month, models: MODEL_IDS, leaves: agg.leaves, qs: agg.qs, clinics: clinics.size };
+  const shards = {};
+  for (const [id, c] of clinics) (shards[id.slice(0, 2)] || (shards[id.slice(0, 2)] = {}))[id] = c;
+  for (const [k, v] of Object.entries(shards)) files[`h/${k}.json`] = v;
+  for (const [leaf, v] of Object.entries(pairs)) files[`pairs/${leaf}.json`] = v;
+  files['tallies.json'] = per;
+  files['index.json'] = index;
+  const slimAll = regions.map((r) => ({
+    id: r.id, slug: r.slug, level: r.level, parent: r.parent_id ? byId.get(r.parent_id).slug : null, name: r.name_ko, aliases: r.aliases || [],
+    leaves: (r.leaves || []).filter((l) => LEAVES[l.key] && index.qs[l.key + '--' + r.slug]).map((l) => l.key),
+  }));
+  // 질문이 있는 지역과, 자기 질문은 없어도 아래 시군구에 질문이 있는 시도를 남긴다
+  const withKids = new Set(slimAll.filter((r) => r.leaves.length && r.parent).map((r) => r.parent));
+  files['regions.json'] = slimAll.filter((r) => r.leaves.length || withKids.has(r.slug));
+  files['ids.json'] = [...clinics.keys()].sort();
+  return { files, index, questions };
+}

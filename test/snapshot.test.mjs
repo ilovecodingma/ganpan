@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildQuestion, tally, aggregate, uniqueCounts, pairsAndMentions, placesOf, specialists, signHasSubject } from '../src/snapshot.js';
+import { MODEL_IDS } from '../src/subjects.js';
+import { REG_INDEX, REGIONS, loadShard, result, row } from './helpers.mjs';
+
+const gangnam = REGIONS[1];
+const places = placesOf(REGIONS, REG_INDEX);
+
+test('질문 하나를 등록 자료와 맞대어 기록으로 만든다', async () => {
+  const res = result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20', {
+    0: ['가람피부과의원', '네이버 예약'], 1: ['가람피부과', '다솜피부과'], 5: ['다솜의원', '없는이름의원', '보람피부과의원'],
+  }, '강남 피부과 추천해 줘');
+  const q = await buildQuestion(res, gangnam, 'seoul', REG_INDEX, loadShard, places.seoul);
+  assert.equal(q.week, '2026-12-20'); assert.equal(q.answers, 3); assert.equal(q.sido, 'seoul'); assert.equal(q.said, 3);
+  const by = Object.fromEntries(q.items.map((it) => [it.n, it]));
+  // 「가람피부과의원」과 「가람피부과」는 같은 기관으로 합쳐지고, 부른 AI 가 둘이 된다
+  assert.equal(by['가람피부과의원'].m.length, 2); assert.deepEqual(by['가람피부과의원'].aka, ['가람피부과']);
+  assert.equal(by['네이버 예약'].st, 'skip');
+  assert.equal(by['없는이름의원'].st, 'none');
+  // 이웃 구(서초구)에 있는 병원은 찾되 표시를 남긴다
+  assert.equal(by['보람피부과의원'].st, 'one'); assert.equal(by['보람피부과의원'].out, 1);
+  const t = tally(q);
+  assert.equal(t.one, 3); assert.equal(t.has, 2); assert.equal(t.zero, 1); assert.equal(t.none, 1); assert.equal(t.skip, 1); assert.equal(t.renamed, 1);
+  assert.deepEqual(t.byModel[MODEL_IDS[5]], { one: 2, zero: 1 });
+});
+
+test('전문의 수와 간판 낱말', () => {
+  assert.equal(specialists(row('x', '가의원', { subj: { 0: 0 } }), 'services-health-dermatology'), 0);
+  assert.equal(specialists(row('x', '가의원', { subj: {} }), 'services-health-dermatology'), null);
+  assert.equal(specialists(row('x', '가의원', { subj: { 0: 1, 1: 2 } }), 'services-health-hair-transplant'), 3);
+  assert.equal(signHasSubject('가람비뇨기과의원', 'services-health-urology'), true);
+  assert.equal(signHasSubject('가람의원', 'services-health-dermatology'), false);
+});
+
+test('진료과별 집계와 중복 없는 병원 수', () => {
+  const tl = (one, zero) => ({ names: one, one, has: one - zero, zero, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: { a: { one, zero } } });
+  const per = {
+    'services-health-dermatology--a': { week: '2026-12-13', answers: 6, said: 4, tally: tl(2, 1) },
+    'services-health-dermatology--b': { week: '2026-12-20', answers: 6, said: 5, tally: tl(2, 2) },
+  };
+  const pairs = { 'services-health-dermatology': { 'services-health-dermatology--a': [['h1', 1], ['h2', 0]], 'services-health-dermatology--b': [['h2', 0], ['h3', 0]] } };
+  const a = aggregate(per, pairs);
+  assert.equal(a.week, '2026-12-20');
+  const d = a.leaves['services-health-dermatology'];
+  assert.equal(d.q, 2); assert.equal(d.one, 4); assert.equal(d.zero, 3); assert.equal(d.answers, 12); assert.deepEqual(d.byModel.a, { one: 4, zero: 3 });
+  assert.deepEqual(d.uniq, { one: 3, zero: 2 });     // h2 는 두 질문에 나와도 한 곳
+  assert.deepEqual(uniqueCounts({}), { one: 0, zero: 0 });
+  assert.deepEqual(a.qs['services-health-dermatology--a'], ['2026-12-13', 2, 2, 1, 0, 0, 6]);
+});
+
+test('질문 기록에서 병원별 언급을 뽑는다', async () => {
+  const res = result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20', { 2: ['다솜의원'] });
+  const q = await buildQuestion(res, gangnam, 'seoul', REG_INDEX, loadShard, []);
+  const pm = pairsAndMentions(q, MODEL_IDS);
+  assert.deepEqual(pm.pairs, [['aaaaaaaaaa02', 0]]);
+  assert.deepEqual(pm.mentions[0].m, ['services-health-dermatology--seoul-gangnam', '다솜의원', [2]]);
+  assert.equal(q.items[0].r, undefined);       // 답 안의 나열 순서는 저장하지 않는다
+});

@@ -1,0 +1,20 @@
+{
+  "name": "ganpan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "간판의 작은 글씨 — AI가 추천한 병원에 그 과 전문의가 있는지 등록 자료로 본다 (GenRank.com API v2)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test \"test/*.test.mjs\"",
+    "registry": "python -I -X utf8 scripts/build_registry.py",
+    "snapshot": "node scripts/snapshot.mjs",
+    "og": "python -X utf8 scripts/og.py",
+    "phone": "python -X utf8 scripts/phone.py"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  },
+  "engines": { "node": ">=22.5" }
+}
