@@ -315,6 +315,31 @@
   "facts": 15,
   "firstFloorTop": 1269.96875
  },
+ "quiz@360": {
+  "viewport": 360,
+  "scrollWidth": 360,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 328,
+   "h": 61,
+   "x": 16
+  },
+  "h1Font": 25.2,
+  "sign": null,
+  "signName": null,
+  "signSmall": null,
+  "firstFloor": null,
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 18
+  },
+  "btn": null,
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 0
+ },
  "clinic@360": {
   "viewport": 360,
   "scrollWidth": 360,
@@ -660,6 +685,31 @@
   "facts": 15,
   "firstFloorTop": 1248.890625
  },
+ "quiz@390": {
+  "viewport": 390,
+  "scrollWidth": 390,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 358,
+   "h": 67,
+   "x": 16
+  },
+  "h1Font": 27.3,
+  "sign": null,
+  "signName": null,
+  "signSmall": null,
+  "firstFloor": null,
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 18
+  },
+  "btn": null,
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 0
+ },
  "clinic@390": {
   "viewport": 390,
   "scrollWidth": 390,
@@ -1004,6 +1054,31 @@
   "bodyFont": 16,
   "facts": 15,
   "firstFloorTop": 1230.28125
+ },
+ "quiz@412": {
+  "viewport": 412,
+  "scrollWidth": 412,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 380,
+   "h": 70,
+   "x": 16
+  },
+  "h1Font": 28.84,
+  "sign": null,
+  "signName": null,
+  "signSmall": null,
+  "firstFloor": null,
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 18
+  },
+  "btn": null,
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 0
  },
  "clinic@412": {
   "viewport": 412,

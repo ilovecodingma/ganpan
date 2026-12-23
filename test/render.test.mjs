@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { html, esc, weekLabel, monthLabel, pct } from '../src/html.js';
-import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity } from '../src/render.js';
+import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity, quizPicks, hash32 } from '../src/render.js';
 import { fetchUpstream, UpstreamError } from '../src/upstream.js';
 import { row } from './helpers.mjs';
 
@@ -73,4 +73,28 @@ test('API 호출: 키는 머리말로만 가고 오류문에 실리지 않는다
       (e) => e.kind === kind && !String(e.message).includes(KEY) && !JSON.stringify(e).includes(KEY));
   }
   await assert.rejects(fetchUpstream({ GENRANK_API_KEY: KEY }, '/runs', {}, { fetch: async () => { throw new TypeError('fetch failed ' + KEY); } }), (e) => e.kind === 'network' && !e.message.includes(KEY));
+});
+
+test('맞혀 보기에 낼 병원: 등록 자료만으로 말할 수 있는 곳에서 있는 곳·없는 곳을 반씩, 같은 주에는 같은 문제', () => {
+  const has = (i) => row('h' + i, `가${i}피부과의원`, { subj: { 0: 1 }, doctors: 1, sp: 1 });
+  const zero = (i) => row('z' + i, `나${i}의원`, { subj: { 0: 0 }, doctors: 1, gp: 1, sp: 0 });
+  const mk = (nh, nz, week = '2026-12-20') => {
+    const hosp = {}; const items = [];
+    for (let i = 0; i < nh; i++) { hosp['h' + i] = has(i); items.push({ n: `가${i}피부과`, st: 'one', id: 'h' + i, m: [0] }); }
+    for (let i = 0; i < nz; i++) { hosp['z' + i] = zero(i); items.push({ n: `나${i}의원`, st: 'one', id: 'z' + i, m: [0] }); }
+    hosp.k = row('k', '다한의원', { kind: '한의원', subj: {}, doctors: 1 }); items.push({ n: '다한의원', st: 'one', id: 'k', m: [0] });   // 판단하지 않는 곳
+    items.push({ n: '어디의원', st: 'none', m: [0] });
+    return { slug: `${D}--x`, leaf: D, week, items, hosp };
+  };
+  const count = (q, p) => [p.length, p.filter((it) => it.id.startsWith('h')).length];
+  const a = mk(10, 10); const pa = quizPicks(a);
+  assert.deepEqual(count(a, pa), [6, 3]);
+  assert.deepEqual(quizPicks(mk(10, 10)).map((it) => it.id), pa.map((it) => it.id));          // 같은 질문·같은 주는 같은 문제
+  assert.notDeepEqual(quizPicks(mk(10, 10, '2026-12-27')).map((it) => it.id), pa.map((it) => it.id));   // 주가 바뀌면 문제가 바뀐다
+  assert.ok(pa.every((it) => it.id !== 'k' && it.st === 'one'));                              // 판단하지 않는 곳·못 찾은 이름은 내지 않는다
+  assert.deepEqual(count(null, quizPicks(mk(10, 1))), [6, 5]);      // 없는 곳이 모자라면 있는 곳으로 채운다
+  assert.deepEqual(count(null, quizPicks(mk(1, 10))), [6, 1]);
+  assert.deepEqual(count(null, quizPicks(mk(2, 1))), [3, 2]);
+  assert.deepEqual(quizPicks(mk(0, 0)), []);
+  assert.equal(hash32('abc'), 0x1a47e90b);                          // FNV-1a 32비트
 });

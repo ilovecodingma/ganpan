@@ -4,7 +4,7 @@
    순서: 한 줄 결론 → 등록된 곳 중 AI가 부른 수 → 출처와 측정 주 → 걸러 보기 → 층(간판·창·부른 AI·지난 4주에 불린 수·전화) → AI가 부르지 않은 곳 → 이 답은 매주 바뀝니다 → 간판 읽는 법.
    색 여섯: 벽 --wall, 글자 --ink, 간판 초록 --sign, 틀 --frame, 불빛 --lit, 강조 빨강 --hl. 그라데이션·유리 상자·이모지·색 띠 카드는 쓰지 않는다. 대비는 본문 11.4:1, 보조 글자 6.2:1.
    글자: 본문 16px, 제목 clamp(25px,7vw,38px), 설명 13px 이상, 낱말에서 끊기(keep-all). 누르는 곳: 단추·걸러 보기·차림표 높이 44px 이상, 전화 단추는 층마다 가장 넓고 짙은 단추 하나.
-   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 13쪽). */
+   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 14쪽). */
 :root{--wall:#d8d2c4;--wall2:#cbc4b3;--ink:#1c1b19;--sub:#4a463e;--panel:#fbfaf6;--frame:#191a1d;--sign:#0f3d2e;--lit:#ffc94d;--dark:#2b2e34;--hl:#a12b1f}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -146,6 +146,21 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 .rows--plain li{display:grid;gap:3px;padding:12px 2px}
 .name__f{font-size:17px;line-height:1.5;font-weight:700;margin:0 0 10px}
 .how__n{font-size:15px;line-height:1.55;font-weight:700;margin:10px 0 0}
+.quiz{list-style:none;margin:14px 0 0;padding:0;border-top:2px solid var(--frame)}
+.quiz__q{padding:14px 2px 12px;border-bottom:1px solid rgba(0,0,0,.28)}
+.quiz__nm{margin:0 0 10px;font-size:19px;font-weight:800;line-height:1.35}
+.quiz__no{display:inline-block;min-width:26px;padding:4px 0;margin-right:4px;background:var(--frame);color:#fff;font:700 12px/1 ui-monospace,Consolas,monospace;text-align:center;border-radius:2px;vertical-align:3px}
+.quiz__btns{display:flex;gap:8px}
+.quiz__btns .btn{flex:1 1 0;min-height:48px}
+.quiz__ans{margin-top:8px}
+.quiz__ans summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-size:14px;color:var(--sub)}
+.quiz__ans .floor__sign{display:block;margin:4px 0 8px}
+.quiz__r{margin:2px 0 8px;font-weight:800;font-size:17px}
+.quiz__q--ok .quiz__r{color:var(--sign)}
+.quiz__q--no .quiz__r{color:var(--hl)}
+.quiz__score p{margin:0 0 8px}
+.quiz__n{font-size:19px;font-weight:800}
+.quiz__go{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 .my__i{border-bottom:3px solid var(--frame);padding:14px 0}
 .since p{margin:2px 0}
 .since b{font-weight:800}

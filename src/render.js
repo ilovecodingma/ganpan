@@ -9,7 +9,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '11';
+const ASSET_V = '12';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -216,6 +216,7 @@ ${shown.length ? html`<ol class="bldg" reversed${f === 'all' ? html` data-q="${q
 ${f === 'all' ? unmatched(q, many, none, skip) : ''}
 ${ctx.nearby}
 ${f === 'all' ? again(q) : ''}
+${f === 'all' && t.has && t.zero ? html`<p class="alt"><a href="/quiz/${q.slug}">이 질문의 병원을 이름만 보고 맞혀 보기</a></p>` : ''}
 ${howToRead(q.leaf, ctx.nm || null)}
 `;
 }
@@ -271,6 +272,59 @@ export function howToRead(leafKey, nm = null) {
 <p class="fine">근거: <a href="${LAW}" rel="noopener">의료법 시행규칙</a> 제40조 제4호, 제41조 제4항, 제42조(2026년 12월 10일 시행본). AI 답은 두 간판을 똑같이 「${w}」로 부릅니다. 전문의가 아니어도 그 과목을 진료할 수 있고, 고용된 전문의가 있는 「○○의원」도 있어 창문(전문의 수)을 함께 그렸습니다.</p>
 ${nm ? html`<p class="how__n">이번 주에 AI가 부른 곳을 등록 이름으로 갈라 보면, 이름에 ${signLabel(leafKey).text}${signLabel(leafKey).josa} 든 ${allOf(nm.s[0], nm.s[1])} ${w} 전문의가 등록돼 있고, 이름에 과목이 없는 의원 <b>${num(nm.c[0])}곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">${num(nm.c[1])}곳</b>입니다. <a href="/c/${leafKey}#name-h">이름과 등록 견주기</a></p>` : ''}
 </section>`;
+}
+
+/* ───────── 맞혀 보기 ───────── */
+
+/** 글자열 → 32비트 수(FNV-1a). 맞혀 보기에 낼 병원을 질문과 측정 주마다 같은 순서로 고르는 데 쓴다 */
+export function hash32(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h;
+}
+
+/** 맞혀 보기에 낼 병원: 등록 자료만으로 말할 수 있는 곳 가운데 전문의가 등록된 곳과 없는 곳을 반씩(모자라면 있는 대로) */
+export function quizPicks(q, n = 6) {
+  const key = (it) => hash32(`${q.week}|${q.slug}|${it.id}`);
+  const pool = q.items.filter((it) => it.st === 'one').map((it) => ({ it, v: judge(q.hosp[it.id], q.leaf).v, k: key(it) })).filter((x) => x.v === 0 || x.v === 1).sort((a, b) => a.k - b.k || (a.it.id < b.it.id ? -1 : 1));
+  const has = pool.filter((x) => x.v === 1); const zero = pool.filter((x) => x.v === 0);
+  const a = has.slice(0, Math.max(Math.floor(n / 2), n - zero.length));
+  const b = zero.slice(0, n - a.length);
+  return [...a, ...b].sort((x, y) => x.k - y.k || (x.it.id < y.it.id ? -1 : 1)).map((x) => x.it);
+}
+
+export function quizBody(q, ctx) {
+  const leaf = LEAVES[q.leaf];
+  const w = leaf.word;
+  const head = regionTitle(q, ctx.region);
+  const picks = quizPicks(q);
+  const share = `AI가 추천한 「${head}」 ${picks.length}곳을 이름만 보고 ${w} 전문의가 등록된 곳인지 맞혀 봤습니다: ${picks.length}곳 중 {n}곳 맞힘. ${ctx.origin}/quiz/${q.slug}`;
+  return html`
+<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › <a href="/c/${q.leaf}">${leaf.label}</a> › <a href="/q/${q.slug}">${head}</a> › 맞혀 보기</nav>
+<h1 class="h1">${head}, <span class="nb">이름만 보고 맞혀 보기</span></h1>
+${picks.length >= 2 ? html`<p class="lead">AI에게 「${q.text}」라고 물었더니 이런 이름을 불렀습니다. 등록 자료에 <b>${w} 전문의가 있는 곳</b>일까요? 이름만 보고 골라 보세요.</p>
+<p class="meta">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(q.week)}</span> · 등록 자료 ${monthLabel(ctx.regMonth)}</p>
+<ol class="quiz" id="quiz" data-share="${share}">${picks.map((it, i) => {
+    const row = q.hosp[it.id]; const f = factsOf(row, q.leaf);
+    return html`<li class="quiz__q" data-a="${f.has ? '1' : '0'}">
+<p class="quiz__nm"><span class="quiz__no">${i + 1}</span> ${it.n}</p>
+<div class="quiz__btns" role="group" aria-label="${it.n}: ${w} 전문의가 등록된 곳일까요"><button class="btn" type="button" data-g="1">전문의 있음</button><button class="btn" type="button" data-g="0">전문의 없음</button></div>
+<details class="quiz__ans"><summary>답 보기</summary>
+<p class="quiz__r" hidden></p>
+<a class="floor__sign" href="/h/${row[0]}?from=${q.slug}">${sign(row, q.leaf, 'span')}</a>
+${windows(f.sp, w)}
+<p class="facts"><b>${spText(row, q.leaf)}</b>${it.n !== row[1] ? html` · 등록 이름 「${row[1]}」` : ''} · <a href="/q/${q.slug}#h-${row[0]}">이 병원의 층 보기</a></p>
+</details></li>`;
+  })}</ol>
+<div class="notice quiz__score" id="quizScore" role="status" aria-live="polite" hidden>
+<p class="quiz__n"></p>
+<p>전문의가 연 의원만 이름에 과목을 넣어 「○○${w.split('·')[0]}의원」이라고 쓸 수 있습니다. 과목이 없는 「○○의원」은 간판의 작은 글씨 「진료과목」을 보세요.</p>
+<p class="quiz__go"><button class="btn" type="button" data-copy="" id="quizShare">결과 복사</button><a class="btn btn--call" href="/q/${q.slug}">${head} 간판 모두 보기</a></p>
+</div>
+<p class="fine">맞히기에 낸 곳은 AI가 부른 병원 가운데 등록 자료와 하나로 맞은 곳이고, 전문의가 등록된 곳과 없는 곳을 반씩 골랐습니다(같은 주에는 같은 문제). 전문의가 아니어도 그 과목을 진료할 수 있고, 병원의 좋고 나쁨을 말하는 것이 아닙니다.</p>
+<p class="alt"><a href="/q/${q.slug}">맞히지 않고 ${head} 간판 모두 보기</a></p>`
+    : html`<div class="empty"><p class="empty__t">이 질문은 맞혀 볼 만큼 병원이 없습니다.</p><p><a href="/q/${q.slug}">${head} 간판 보기</a> · <a href="/quiz">다른 질문으로 맞혀 보기</a></p></div>`}
+${howToRead(q.leaf, ctx.nm || null)}`;
 }
 
 /* ───────── 병원 쪽 ───────── */
@@ -375,6 +429,7 @@ export function homeBody(index, regions, ctx) {
 <button class="btn btn--go" type="submit">간판 보기</button>
 </form>
 <p class="alt">AI에게 이미 답을 받았다면 <a href="/check">받은 답을 붙여 넣어 간판으로 읽기</a></p>
+<p class="alt">AI가 부른 병원 여섯 곳, 전문의가 등록된 곳은? <a href="/quiz">이름만 보고 맞혀 보기</a></p>
 <section class="recent" id="recent" data-week="${index.week}" aria-labelledby="recent-h" hidden>
 <h2 class="h2" id="recent-h">지난번에 본 질문</h2>
 <ul class="rows" id="recent-l"></ul>

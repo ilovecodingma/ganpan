@@ -28,6 +28,7 @@ PAGES = [
     ('my', '/my'),
     ('check', '/check'),
     ('check-result', '/check?ex=1'),
+    ('quiz', '/quiz/services-health-dermatology--seoul-gangnam'),
 ]
 # 병원 쪽은 질문 쪽의 첫 층에서 주소를 얻는다(등록 자료 달이 바뀌어도 그대로 돈다)
 import re, urllib.request
@@ -36,7 +37,7 @@ if _m:
     PAGES.append(('clinic', _m.group(1)))
 WIDTHS = [360, 390, 412]
 LABEL = {'home': '첫 화면', 'question': '질문', 'question-zero': '질문(전문의 없는 곳만)', 'category': '진료과', 'region': '지역', 'find': '이름으로 찾기', 'empty': '빈 결과',
-         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원', 'check': '받은 답 확인', 'check-result': '받은 답 확인(예시 결과)'}
+         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원', 'check': '받은 답 확인', 'check-result': '받은 답 확인(예시 결과)', 'quiz': '맞혀 보기'}
 MEASURE = """() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left)}; };
   const fs = (sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
@@ -102,8 +103,8 @@ lines += ['', '## 화면', '', '| 첫 화면 390px | 질문 쪽 390px | 전문�
           '| ![카테고리](shots/category-390.png) | ![찾기](shots/find-390.png) | ![빈 결과](shots/empty-390.png) | ![없는 주소](shots/notfound-390.png) |', '',
           '| 병원 쪽 390px | 지역 쪽 390px | 내 후보(비었을 때) 390px | 자료와 방법 390px |', '|---|---|---|---|',
           '| ![병원 쪽](shots/clinic-390.png) | ![지역](shots/region-390.png) | ![내 후보](shots/my-390.png) | ![자료와 방법](shots/about-390.png) |', '',
-          '| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |', '|---|---|',
-          '| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) |', '',
+          '| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px |', '|---|---|---|',
+          '| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) | ![맞혀 보기](shots/quiz-390.png) |', '',
           '폭 360·412px 화면: `shots/home-360.png`, `shots/home-412.png`, `shots/question-360.png`, `shots/question-412.png`. 긴 화면 전체: `shots/home-390-full.png`, `shots/question-390-full.png`, `shots/category-390-full.png`, `shots/check-result-390-full.png`.', '']
 open(os.path.join(ROOT, 'docs', 'phone.md'), 'w', encoding='utf-8').write('\n'.join(lines))
 bad = {k: v for k, v in res.items() if v['scrollWidth'] > v['viewport'] or v['overflowing'] or v['smallTargets']}

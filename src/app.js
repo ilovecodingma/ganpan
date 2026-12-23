@@ -73,6 +73,8 @@ async function route(request, url, env, origin, ctx) {
   let m;
   if ((m = /^\/c\/([a-z0-9-]+)$/.exec(path))) return category(data, m[1], origin);
   if ((m = /^\/r\/([a-z0-9-]+)$/.exec(path))) return region(data, m[1], origin);
+  if (path === '/quiz') return Response.redirect(`${origin}/quiz/${QUIZ_DEFAULT}`, 302);
+  if ((m = /^\/quiz\/([a-z0-9-]+--[a-z0-9-]+)$/.exec(path))) return quiz(data, m[1], origin);
   if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)\.ics$/.exec(path))) return questionIcs(data, m[1], origin);
   if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)$/.exec(path))) return question(data, m[1], url, origin);
   if ((m = /^\/h\/([0-9a-f]{12})$/.exec(path))) return clinic(data, m[1], url, origin);
@@ -195,6 +197,22 @@ async function question(data, slug, url, origin) {
     image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: f !== 'all',
     body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, cover, stale: q.week < index.week, latest: index.week, nm: R.nameCounts(q.leaf, index.leaves[q.leaf]) }),
     jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${q.leaf}`], [`${head} 추천`, `/q/${slug}`]]),
+  });
+}
+
+const QUIZ_DEFAULT = 'services-health-dermatology--seoul-gangnam';
+
+/** 맞혀 보기: AI가 부른 이름만 보고 그 과 전문의가 등록된 곳인지 골라 본 뒤 간판을 펼친다 */
+async function quiz(data, slug, origin) {
+  const q = await data.question(slug);
+  if (!q || !LEAVES[q.leaf]) return notFound(origin, `/quiz/${slug}`);
+  const [index, reg] = await Promise.all([data.index(), data.region(q.region)]);
+  const leaf = LEAVES[q.leaf]; const head = R.regionTitle(q, reg);
+  return page(origin, `/quiz/${slug}`, {
+    title: `${head}, 이름만 보고 맞혀 보기 — ${leaf.word} 전문의가 등록된 곳은? | ${R.SITE}`,
+    desc: `AI가 「${q.text}」에 부른 병원 이름만 보고 ${leaf.word} 전문의가 등록된 곳인지 골라 본 뒤, 심평원 등록 자료로 그린 간판을 펼쳐 봅니다.`,
+    image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: true,
+    body: R.quizBody(q, { region: reg, regMonth: index.regMonth, origin, nm: R.nameCounts(q.leaf, index.leaves[q.leaf]) }),
   });
 }
 

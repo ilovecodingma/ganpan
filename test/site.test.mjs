@@ -83,6 +83,38 @@ test('질문 쪽: 지난 4주 동안 그 병원이 불린 수와, 4주 동안 �
   assert.match(home.text, /같은 질문에 지난 4주 동안 24번 답하면서 부른 병원 이름은 <b>6개<\/b>, 이번 주에 부른 이름은 <b class="hl">5개<\/b>이고 답의 절반 이상에 나온 이름은 1개입니다\. <a href="\/q\/services-health-dermatology--seoul-gangnam#again-h">/);
 });
 
+test('맞혀 보기: AI가 부른 이름만 보여 주고, 고른 뒤 펼칠 간판과 등록 사실을 함께 담는다', async () => {
+  const r = await get(`/quiz/${D}--seoul-gangnam`);
+  assert.equal(r.res.status, 200); checkHead(r.text, `/quiz/${D}--seoul-gangnam`);
+  assert.match(r.text, /<meta name="robots" content="noindex/);
+  assert.match(r.text, /<h1 class="h1">강남 피부과, <span class="nb">이름만 보고 맞혀 보기<\/span><\/h1>/);
+  const qs = [...r.text.matchAll(/<li class="quiz__q" data-a="([01])">([\s\S]*?)<\/li>/g)].map((m) => ({ a: m[1], t: m[2] }));
+  // 작은 시험 자료의 강남 질문: 등록 자료만으로 말할 수 있는 두 곳(전문의 있음 하나, 없음 하나)
+  assert.equal(qs.length, 2); assert.deepEqual(qs.map((x) => x.a).sort(), ['0', '1']);
+  for (const x of qs) {
+    assert.match(x.t, /<button class="btn" type="button" data-g="1">전문의 있음<\/button><button class="btn" type="button" data-g="0">전문의 없음<\/button>/);
+    // 답은 접어 둔다(스크립트가 없어도 「답 보기」로 펼 수 있다): 간판, 창, 등록 사실, 그 병원의 층으로 가는 링크
+    assert.match(x.t, /<details class="quiz__ans"><summary>답 보기<\/summary>[\s\S]*class="sign[\s\S]*class="win"[\s\S]*<p class="facts"><b>피부과 전문의 (\d+명|등록 없음)<\/b>/);
+    assert.match(x.t, new RegExp(`href="/q/${D}--seoul-gangnam#h-[0-9a-f]{12}">이 병원의 층 보기`));
+  }
+  const has = qs.find((x) => x.a === '1'); const zero = qs.find((x) => x.a === '0');
+  assert.match(has.t, /<p class="quiz__nm"><span class="quiz__no">\d<\/span> 가람피부과의원<\/p>/); assert.match(zero.t, /> 다솜의원<\/p>/);
+  assert.match(zero.t, /class="sign sign--jr"[\s\S]*진료과목 <b>피부과<\/b>/);      // 과목이 없는 의원은 작은 글씨 간판
+  // 숫자의 출처, 맞힌 수를 적을 자리, 결과를 복사할 글
+  assert.ok(r.text.includes(`https://www.genrank.com/ko-kr/q/${D}--seoul-gangnam`)); assert.match(r.text, /class="wk">2026년 12월 20일 주</);
+  assert.match(r.text, /<div class="notice quiz__score" id="quizScore" role="status" aria-live="polite" hidden>/);
+  assert.ok(r.text.includes(`data-share="AI가 추천한 「강남 피부과」 2곳을 이름만 보고 피부과 전문의가 등록된 곳인지 맞혀 봤습니다: 2곳 중 {n}곳 맞힘. https://ganpan.example/quiz/${D}--seoul-gangnam"`));
+  assert.ok(!r.text.includes(KEY));
+  // /quiz 는 본보기 질문으로 보낸다. 맞혀 볼 병원이 모자란 질문은 빈 결과 화면, 없는 질문은 404
+  const z = await get('/quiz'); assert.equal(z.res.status, 302); assert.equal(z.res.headers.get('location'), `https://ganpan.example/quiz/${D}--seoul-gangnam`);
+  const few = await get(`/quiz/${D}--busan-seomyeon`); assert.equal(few.res.status, 200); assert.match(few.text, /이 질문은 맞혀 볼 만큼 병원이 없습니다\./);
+  assert.equal((await get(`/quiz/${D}--nowhere`)).res.status, 404);
+  // 첫 화면과 질문 쪽에서 가는 줄
+  assert.match((await get('/')).text, /<a href="\/quiz">이름만 보고 맞혀 보기<\/a>/);
+  assert.ok((await get(`/q/${D}--seoul-gangnam`)).text.includes(`<a href="/quiz/${D}--seoul-gangnam">이 질문의 병원을 이름만 보고 맞혀 보기</a>`));
+  assert.ok(!(await get(`/q/${D}--seoul-gangnam?f=zero`)).text.includes('/quiz/'));
+});
+
 test('이름만 보고 알 수 있나: 등록 이름에 과목이 든 곳과 과목이 없는 의원을 갈라 센 수를 첫 화면·진료과 쪽·간판 읽는 법에 적는다', async () => {
   // 작은 시험 자료: 등록 이름에 「피부과」가 든 한 곳(전문의 등록), 과목이 없는 의원 두 곳(등록 없음)
   const line = '등록 이름에 「피부과」가 든 <b>1곳</b>은 모두 피부과 전문의가 등록돼 있고, 「○○의원」처럼 이름에 과목이 없는 의원 <b>2곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">0곳';

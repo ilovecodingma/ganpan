@@ -31,6 +31,7 @@
 | 내 후보 `/my` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 받은 답 확인 `/check` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 받은 답 확인(예시 결과) `/check?…` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
+| 맞혀 보기 `/quiz/services-health-dermatology--seoul-gangnam` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 병원 `/h/55f68395e46f` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 
 재는 방법: 쪽을 연 뒤 `document.documentElement.scrollWidth` 가 화면 폭보다 큰지, `main` 안에서 오른쪽 끝이 화면 밖으로 나간 요소가 몇 개인지, 단추·고르기 상자 가운데 높이나 폭이 36px 보다 작은 것이 몇 개인지 센다.
@@ -49,8 +50,8 @@
 |---|---|---|---|
 | ![병원 쪽](shots/clinic-390.png) | ![지역](shots/region-390.png) | ![내 후보](shots/my-390.png) | ![자료와 방법](shots/about-390.png) |
 
-| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |
-|---|---|
-| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) |
+| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px |
+|---|---|---|
+| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) | ![맞혀 보기](shots/quiz-390.png) |
 
 폭 360·412px 화면: `shots/home-360.png`, `shots/home-412.png`, `shots/question-360.png`, `shots/question-412.png`. 긴 화면 전체: `shots/home-390-full.png`, `shots/question-390-full.png`, `shots/category-390-full.png`, `shots/check-result-390-full.png`.

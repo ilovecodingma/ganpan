@@ -25,6 +25,28 @@
     }).finally(function () { clearTimeout(slow); clearTimeout(kill); });
   }
 
+  // 맞혀 보기: 이름만 보고 고르면 그 병원의 간판을 펼치고, 다 고르면 맞힌 수를 적는다
+  var quiz = document.getElementById('quiz');
+  if (quiz) {
+    var qDone = 0, qOk = 0, qTotal = quiz.querySelectorAll('.quiz__q').length;
+    quiz.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-g]'); if (!b) return;
+      var li = b.closest('.quiz__q'); if (!li || li.getAttribute('data-done')) return;
+      var right = b.getAttribute('data-g') === li.getAttribute('data-a');
+      li.setAttribute('data-done', '1'); li.classList.add(right ? 'quiz__q--ok' : 'quiz__q--no');
+      b.setAttribute('aria-pressed', 'true');
+      Array.prototype.forEach.call(li.querySelectorAll('[data-g]'), function (x) { x.disabled = true; });
+      var r = li.querySelector('.quiz__r'); r.hidden = false; r.textContent = right ? '맞혔습니다.' : '아닙니다.';
+      li.querySelector('details').open = true;
+      qDone++; if (right) qOk++;
+      if (qDone < qTotal) return;
+      var box = document.getElementById('quizScore'); if (!box) return;
+      box.querySelector('.quiz__n').textContent = qTotal + '곳 중 ' + qOk + '곳을 맞혔습니다.';
+      document.getElementById('quizShare').setAttribute('data-copy', (quiz.getAttribute('data-share') || '').replace('{n}', String(qOk)));
+      box.hidden = false;
+    });
+  }
+
   // 전화로 물을 말 복사
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('[data-copy]'); if (!btn) return;
