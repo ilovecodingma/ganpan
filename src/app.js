@@ -208,11 +208,14 @@ async function quiz(data, slug, origin) {
   if (!q || !LEAVES[q.leaf]) return notFound(origin, `/quiz/${slug}`);
   const [index, reg] = await Promise.all([data.index(), data.region(q.region)]);
   const leaf = LEAVES[q.leaf]; const head = R.regionTitle(q, reg);
+  const nx = R.quizNext(index, slug);
+  const nxReg = !nx ? null : nx.region === q.region ? reg : await data.region(nx.region);
+  const next = nx && nxReg ? { slug: nx.slug, label: `${nxReg.name} ${LEAVES[nx.leaf].label}` } : null;
   return page(origin, `/quiz/${slug}`, {
     title: `${head}, 이름만 보고 맞혀 보기 — ${leaf.word} 전문의가 등록된 곳은? | ${R.SITE}`,
     desc: `AI가 「${q.text}」에 부른 병원 이름만 보고 ${leaf.word} 전문의가 등록된 곳인지 골라 본 뒤, 심평원 등록 자료로 그린 간판을 펼쳐 봅니다.`,
     image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: true,
-    body: R.quizBody(q, { region: reg, regMonth: index.regMonth, origin, nm: R.nameCounts(q.leaf, index.leaves[q.leaf]) }),
+    body: R.quizBody(q, { region: reg, regMonth: index.regMonth, origin, next, nm: R.nameCounts(q.leaf, index.leaves[q.leaf]) }),
   });
 }
 

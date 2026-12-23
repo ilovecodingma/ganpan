@@ -108,6 +108,8 @@ test('맞혀 보기: AI가 부른 이름만 보여 주고, 고른 뒤 펼칠 간
   // /quiz 는 본보기 질문으로 보낸다. 맞혀 볼 병원이 모자란 질문은 빈 결과 화면, 없는 질문은 404
   const z = await get('/quiz'); assert.equal(z.res.status, 302); assert.equal(z.res.headers.get('location'), `https://ganpan.example/quiz/${D}--seoul-gangnam`);
   const few = await get(`/quiz/${D}--busan-seomyeon`); assert.equal(few.res.status, 200); assert.match(few.text, /이 질문은 맞혀 볼 만큼 병원이 없습니다\./);
+  // 문제를 낼 수 없는 질문에서는 낼 수 있는 질문(강남 피부과)으로 보낸다. 강남 피부과는 이 자료에서 하나뿐이라 다음 문제가 없다
+  assert.ok(few.text.includes(`<a href="/quiz/${D}--seoul-gangnam">강남구 피부과 맞혀 보기</a>`)); assert.ok(!r.text.includes('다음 문제'));
   assert.equal((await get(`/quiz/${D}--nowhere`)).res.status, 404);
   // 첫 화면과 질문 쪽에서 가는 줄
   assert.match((await get('/')).text, /<a href="\/quiz">이름만 보고 맞혀 보기<\/a>/);

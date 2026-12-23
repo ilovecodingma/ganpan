@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { html, esc, weekLabel, monthLabel, pct } from '../src/html.js';
-import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity, quizPicks, quizBody, hash32 } from '../src/render.js';
+import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity, quizPicks, quizBody, quizNext, hash32 } from '../src/render.js';
 import { fetchUpstream, UpstreamError } from '../src/upstream.js';
 import { row } from './helpers.mjs';
 
@@ -107,4 +107,31 @@ test('맞혀 보기에 낼 병원: 등록 자료만으로 말할 수 있는 곳�
   assert.ok(!allZero.includes('quiz__q')); assert.match(allZero, /가릴 수 있는 3곳은 모두 피부과 전문의 등록이 없는 곳입니다\./);
   assert.match(body(mk(1, 0)), /이 질문은 맞혀 볼 만큼 병원이 없습니다\./); assert.match(body(mk(0, 0)), /이 질문은 맞혀 볼 만큼 병원이 없습니다\./);
   assert.equal(hash32('abc'), 0x1a47e90b);                          // FNV-1a 32비트
+});
+
+test('다음 문제: 같은 지역의 남은 진료과가 먼저, 다 돌면 다음 지역으로, 한쪽뿐인 질문은 건너뛴다', () => {
+  const P = 'services-health-plastic-surgery'; const O = 'services-health-orthopedics';
+  const r = (zero, has) => ['2026-12-20', 9, 9, zero, 0, 0, 6, has];
+  const old = ['2026-12-20', 9, 9, 2, 0, 0, 6];                             // 예전 꼴(있는 곳 수가 없음)은 낼 수 없는 것으로 본다
+  const index = { qs: {
+    [`${D}--a`]: r(2, 3), [`${P}--a`]: r(0, 5), [`${O}--a`]: r(1, 4),      // 지역 a: 성형외과는 없는 곳이 0이라 건너뛴다
+    [`${D}--b`]: r(3, 3), [`${D}--c`]: r(0, 6), [`${D}--d`]: old,
+    [`${P}--c`]: r(2, 2),
+  } };
+  const next = (s) => (quizNext(index, s) || {}).slug;
+  assert.deepEqual(quizNext(index, `${D}--a`), { slug: `${O}--a`, leaf: O, region: 'a' });
+  assert.equal(next(`${O}--a`), `${D}--b`);        // 지역 a 를 다 돌면 다음 지역
+  assert.equal(next(`${D}--b`), `${P}--c`);
+  assert.equal(next(`${P}--c`), `${D}--a`);        // 끝에서는 처음으로
+  assert.equal(next(`${D}--c`), `${P}--c`);        // 문제를 낼 수 없는 질문에서도 자기 자리의 다음 것으로 간다
+  assert.equal(next(`${P}--a`), `${O}--a`);
+  assert.equal(next(`${D}--d`), `${D}--a`);
+  assert.equal(quizNext({ qs: { [`${D}--a`]: r(2, 3) } }, `${D}--a`), null);                  // 자기 말고는 없으면 없다
+  assert.equal(quizNext({ qs: { [`${D}--a`]: r(2, 3), [`${D}--d`]: old } }, `${D}--a`), null);
+  // 화면: 다음 문제가 있으면 맞힌 수 옆과 아래 줄에 적는다
+  const hosp = { h0: row('h0', '가피부과의원', { subj: { 0: 1 }, doctors: 1, sp: 1 }), z0: row('z0', '나의원', { subj: { 0: 0 }, doctors: 1, gp: 1, sp: 0 }) };
+  const q = { slug: `${D}--a`, leaf: D, week: '2026-12-20', text: '가상 피부과 추천해 줘', hosp, items: [{ n: '가피부과', st: 'one', id: 'h0', m: [0] }, { n: '나의원', st: 'one', id: 'z0', m: [0] }] };
+  const out = String(quizBody(q, { region: { name: '가상구' }, regMonth: '2026-09', origin: 'https://ganpan.example', next: { slug: `${O}--a`, label: '가상구 정형외과' } }));
+  assert.ok(out.includes(`<a class="btn" href="/quiz/${O}--a">다음 문제: 가상구 정형외과</a>`)); assert.ok(out.includes(`<a href="/quiz/${O}--a">다른 문제: 가상구 정형외과</a>`));
+  assert.ok(!String(quizBody(q, { region: { name: '가상구' }, regMonth: '2026-09', origin: 'https://ganpan.example' })).includes('다음 문제'));
 });

@@ -1,6 +1,6 @@
 // 화면 조각. 전부 서버에서 문자열로 짓는다(첫 HTML 에 내용이 들어 있다).
 import { html, raw, num, pct, weekLabel, monthLabel } from './html.js';
-import { LEAVES, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
+import { LEAVES, LEAF_KEYS, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
 import { specialists, signHasSubject, judge, signLabel } from './snapshot.js';
 import { remindAt } from './ics.js';
 
@@ -300,6 +300,17 @@ export function quizPicks(q, n = 6) {
   return [...a, ...b].sort(order).map((x) => x.it);
 }
 
+/** 다음 문제: 문제를 낼 수 있는 질문(전문의 등록이 있는 곳과 없는 곳이 함께 있는 질문)을 지역, 진료과 순으로 늘어놓고 그다음 것을 고른다.
+ *  같은 지역의 남은 진료과가 먼저 나오고, 다 돌면 다음 지역으로 넘어간다(끝에서는 처음으로) */
+export function quizNext(index, slug) {
+  const split = (s) => { const c = s.indexOf('--'); return { slug: s, leaf: s.slice(0, c), region: s.slice(c + 2) }; };
+  const list = Object.keys(index.qs).filter((s) => { const v = index.qs[s]; return s === slug || (v[3] > 0 && v[7] > 0); }).map(split)
+    .sort((a, b) => (a.region < b.region ? -1 : a.region > b.region ? 1 : LEAF_KEYS.indexOf(a.leaf) - LEAF_KEYS.indexOf(b.leaf)));
+  const i = list.findIndex((x) => x.slug === slug);
+  if (i < 0) return list[0] || null;
+  return list.length > 1 ? list[(i + 1) % list.length] : null;
+}
+
 export function quizBody(q, ctx) {
   const leaf = LEAVES[q.leaf];
   const w = leaf.word;
@@ -308,6 +319,7 @@ export function quizBody(q, ctx) {
   // 있는 곳과 없는 곳이 함께 있어야 맞혀 볼 것이 있다
   const picks = pool.has.length && pool.zero.length ? quizPicks(q) : [];
   const judged = pool.has.length + pool.zero.length;
+  const next = ctx.next || null;      // { slug, label }
   const share = `AI가 추천한 「${head}」 ${picks.length}곳을 이름만 보고 ${w} 전문의가 등록된 곳인지 맞혀 봤습니다: ${picks.length}곳 중 {n}곳 맞힘. ${ctx.origin}/quiz/${q.slug}`;
   return html`
 <nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › <a href="/c/${q.leaf}">${leaf.label}</a> › <a href="/q/${q.slug}">${head}</a> › 맞혀 보기</nav>
@@ -328,12 +340,12 @@ ${windows(f.sp, w)}
   })}</ol>
 <div class="notice quiz__score" id="quizScore" role="status" aria-live="polite" hidden>
 <p class="quiz__n"></p>
-<p>전문의가 연 의원만 이름에 과목을 넣어 「○○${w.split('·')[0]}의원」이라고 쓸 수 있습니다. 과목이 없는 「○○의원」은 간판의 작은 글씨 「진료과목」을 보세요.</p>
-<p class="quiz__go"><button class="btn" type="button" data-copy="" id="quizShare">결과 복사</button><a class="btn btn--call" href="/q/${q.slug}">${head} 간판 모두 보기</a></p>
+<p>전문의가 연 의원만 이름에 과목을 넣어 <span class="nb">「○○${w.split('·')[0]}의원」</span>이라고 쓸 수 있습니다. 과목이 없는 <span class="nb">「○○의원」</span>은 간판의 작은 글씨 <span class="nb">「진료과목」</span>을 보세요.</p>
+<p class="quiz__go"><button class="btn" type="button" data-copy="" id="quizShare">결과 복사</button><a class="btn btn--call" href="/q/${q.slug}">${head} 간판 모두 보기</a>${next ? html`<a class="btn" href="/quiz/${next.slug}">다음 문제: ${next.label}</a>` : ''}</p>
 </div>
 <p class="fine">맞히기에 낸 곳은 AI가 부른 병원 가운데 등록 자료와 하나로 맞은 곳이고, 전문의가 등록된 곳과 없는 곳을 되도록 반씩 골랐습니다(한쪽이 모자라면 다른 쪽으로 채웁니다. 같은 주에는 같은 문제). 전문의가 아니어도 그 과목을 진료할 수 있고, 병원의 좋고 나쁨을 말하는 것이 아닙니다.</p>
-<p class="alt"><a href="/q/${q.slug}">맞히지 않고 ${head} 간판 모두 보기</a></p>`
-    : html`<div class="empty"><p class="empty__t">${judged >= 2 ? `AI가 이 질문에 부른 병원 가운데 등록 자료로 가릴 수 있는 ${judged}곳은 모두 ${w} 전문의${pool.has.length ? '가 등록된 곳' : ' 등록이 없는 곳'}입니다. 가를 것이 없어 문제를 내지 않습니다.` : '이 질문은 맞혀 볼 만큼 병원이 없습니다.'}</p><p><a href="/q/${q.slug}">${head} 간판 보기</a> · <a href="/quiz">다른 질문으로 맞혀 보기</a></p><p class="fine">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> ${weekLabel(q.week)} · 등록 자료 ${monthLabel(ctx.regMonth)}</p></div>`}
+<p class="alt"><a href="/q/${q.slug}">맞히지 않고 ${head} 간판 모두 보기</a>${next ? html` · <a href="/quiz/${next.slug}">다른 문제: ${next.label}</a>` : ''}</p>`
+    : html`<div class="empty"><p class="empty__t">${judged >= 2 ? `AI가 이 질문에 부른 병원 가운데 등록 자료로 가릴 수 있는 ${judged}곳은 모두 ${w} 전문의${pool.has.length ? '가 등록된 곳' : ' 등록이 없는 곳'}입니다. 가를 것이 없어 문제를 내지 않습니다.` : '이 질문은 맞혀 볼 만큼 병원이 없습니다.'}</p><p><a href="/q/${q.slug}">${head} 간판 보기</a> · ${next ? html`<a href="/quiz/${next.slug}">${next.label} 맞혀 보기</a>` : html`<a href="/quiz">다른 질문으로 맞혀 보기</a>`}</p><p class="fine">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> ${weekLabel(q.week)} · 등록 자료 ${monthLabel(ctx.regMonth)}</p></div>`}
 ${howToRead(q.leaf, ctx.nm || null)}`;
 }
 

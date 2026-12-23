@@ -301,7 +301,8 @@ export function aggregate(per, pairs) {
   for (const slug of Object.keys(per).sort()) {
     const p = per[slug]; const t = p.tally; const [leaf] = leafOf(slug);
     if (p.week > week) week = p.week;
-    qs[slug] = [p.week, t.names, t.one, t.zero, t.many, t.none, p.answers];
+    // 끝의 has(전문의 등록이 있는 곳 수)는 맞혀 보기를 낼 수 있는 질문을 고르는 데 쓴다(없는 곳 zero 와 함께 있어야 문제가 된다)
+    qs[slug] = [p.week, t.names, t.one, t.zero, t.many, t.none, p.answers, t.has || 0];
     const a = leaves[leaf] || (leaves[leaf] = { q: 0, answers: 0, said: 0, names: 0, one: 0, has: 0, zero: 0, unsure: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} });
     a.q++; a.answers += p.answers; a.said += p.said;
     for (const k of SUM_KEYS) a[k] += t[k] || 0;

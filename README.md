@@ -19,7 +19,7 @@ cp .dev.vars.example .dev.vars        # GENRANK_API_KEY 를 채운다
 npm run snapshot -- --live --save ../cache    # API 에서 646문항을 받아 public/data/snap 을 만든다(받은 응답은 ../cache 에 남는다)
 npm run og                             # 쪽마다 공유 그림 (Pillow 필요)
 npm run dev                            # http://127.0.0.1:8787
-npm test                               # 시험 76개, 바깥 호출 없음
+npm test                               # 시험 77개, 바깥 호출 없음
 ```
 
 배포는 `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠와 시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
@@ -196,7 +196,7 @@ AI 답이 덮지 못한 쪽도 센다. 강남구에는 피부과 전문의가 �
 | `/` | 한 줄 설명, 지역·진료과 고르기, 지난번에 본 질문(이 기기에 적어 둔 것), 이번 주에 센 것 | `src/render.js` `homeBody` |
 | `/q/{진료과}--{지역}` | 질문 하나: AI가 부른 병원을 층마다 간판으로. `?f=zero` 전문의 없는 곳만, `?f=has` 있는 곳만. 병원마다 지난 4주에 불린 수, 그 지역에 전문의가 등록된 곳 가운데 AI가 부른 수와 부르지 않은 곳 여섯, 4주 동안 답이 바뀐 수 | `questionBody`, `floor`, `nearbySection`, `again` |
 | `/q/{진료과}--{지역}.ics` | 그 질문을 다음 측정 뒤 월요일 낮 12시에 다시 보라는 달력 일정 한 건 | `src/app.js` `questionIcs`, `src/ics.js` |
-| `/quiz/{진료과}--{지역}` | 맞혀 보기: 그 질문에 AI가 부른 병원 여섯 곳(전문의 등록이 있는 곳과 없는 곳을 되도록 반씩, 같은 주에는 같은 문제. 한쪽만 있는 질문은 문제를 내지 않고 그 사실을 적는다)의 이름만 보고 고른 뒤 간판을 펼친다. `/quiz` 는 강남 피부과로 보낸다 | `quizBody`, `quizPicks`, `public/static/app.js` |
+| `/quiz/{진료과}--{지역}` | 맞혀 보기: 그 질문에 AI가 부른 병원 여섯 곳(전문의 등록이 있는 곳과 없는 곳을 되도록 반씩, 같은 주에는 같은 문제. 한쪽만 있는 질문은 문제를 내지 않고 그 사실을 적는다). 다 맞히면 「다음 문제」로 같은 지역의 남은 진료과, 그다음 지역으로 이어진다(문제를 내는 질문 404개)의 이름만 보고 고른 뒤 간판을 펼친다. `/quiz` 는 강남 피부과로 보낸다 | `quizBody`, `quizPicks`, `quizNext`, `public/static/app.js` |
 | `/h/{병원 id}` | 병원 하나: 등록 자료, AI가 부른 질문 목록(질문마다 지난 4주에 불린 수), 가까운 전문의 의원 | `clinicBody` |
 | `/c/{진료과}` | 진료과 하나: AI별 비율, 이름만 보고 알 수 있나(등록 이름으로 가른 수), 지역별 줄 | `categoryBody` |
 | `/r/{지역}` | 지역 하나: 진료과별 줄 | `regionBody` |
@@ -249,7 +249,7 @@ B·C·이웃으로 맞춘 411건은 전부 목록으로 뽑아 한 건씩 읽어
 - 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`. 주소 끝에 `?reread=12` 를 붙이면 새 주가 없어도 앞의 12문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 볼 수 있다.
 - 한도를 쓰지 않고 갱신을 돌려 보기: `node scripts/replay.mjs ../cache 8798 --next-week` 로 저장한 응답을 다시 내주는 서버를 띄우고, `GENRANK_BASE=http://127.0.0.1:8798` 로 `wrangler dev` 를 띄운다.
 - 휴대폰 폭에서 배치를 재고 화면을 찍기: `python -X utf8 scripts/phone.py http://127.0.0.1:8787` (결과는 `docs/phone.md`, `docs/shots/`).
-- 「맞혀 보기」 확인: `python -X utf8 scripts/quiz.py http://127.0.0.1:8787` — 여섯 문제를 번갈아 골라 간판이 펼쳐지는지, 맞힌 수와 결과 복사 글이 맞는지 본다.
+- 「맞혀 보기」 확인: `python -X utf8 scripts/quiz.py http://127.0.0.1:8787` — 여섯 문제를 번갈아 골라 간판이 펼쳐지는지, 맞힌 수와 결과 복사 글이 맞는지, 「다음 문제」로 넘어가는지 본다.
 - 「지난번 본 뒤 달라진 곳」 확인: `python -X utf8 scripts/since.py http://127.0.0.1:8787` — 창 없는 브라우저로 질문 쪽을 열어, 지난주에 본 것처럼 이 기기의 기록을 고친 뒤 알림·층 표시·첫 화면의 「지난번에 본 질문」을 본다.
 
 ## 자료를 다루는 법
@@ -274,7 +274,7 @@ B·C·이웃으로 맞춘 411건은 전부 목록으로 뽑아 한 건씩 읽어
 
 ## 시험
 
-`npm test` (Node 내장 시험기, 바깥 호출 없음). 76개. 화면 스크립트의 「지난번 본 뒤 달라진 곳」은 `scripts/since.py` 가 창 없는 브라우저로 열어 열한 가지를 확인한다. 「맞혀 보기」는 `scripts/quiz.py` 가 같은 방법으로 실제로 눌러 본다(고르면 간판이 펼쳐지는지, 맞힌 수, 결과 복사 글).
+`npm test` (Node 내장 시험기, 바깥 호출 없음). 77개. 화면 스크립트의 「지난번 본 뒤 달라진 곳」은 `scripts/since.py` 가 창 없는 브라우저로 열어 열한 가지를 확인한다. 「맞혀 보기」는 `scripts/quiz.py` 가 같은 방법으로 실제로 눌러 본다(고르면 간판이 펼쳐지는지, 맞힌 수, 결과 복사 글).
 
 - `test/match.test.mjs` 이름 맞추기 규칙(잘못 맞추면 안 되는 경우 포함)
 - `test/snapshot.test.mjs` 응답 → 화면용 기록, 집계, 지난 4주 칸(`cells_4w`) 세기

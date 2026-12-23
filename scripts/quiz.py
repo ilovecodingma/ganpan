@@ -4,7 +4,8 @@
 1) 처음에는 답이 접혀 있고 맞힌 수가 보이지 않는다
 2) 이름마다 고르면 그 병원의 간판이 펼쳐지고 「맞혔습니다/아닙니다」가 붙으며 단추는 다시 눌리지 않는다
 3) 다 고르면 맞힌 수가 뜨고, 「결과 복사」에 맞힌 수가 든 글이 들어간다
-4) 휴대폰 폭에서 가로로 넘치지 않는다"""
+4) 휴대폰 폭에서 가로로 넘치지 않는다
+5) 「다음 문제」를 누르면 다른 질문의 문제가 열린다"""
 import sys
 BASE = sys.argv[1].rstrip('/')
 if len(sys.argv) > 2:
@@ -54,6 +55,13 @@ with sync_playwright() as p:
     check(small == 0, '단추 높이 44px 이상')
     if len(sys.argv) > 3:
         pg.screenshot(path=sys.argv[3], full_page=True)
+    nxt = pg.locator('#quizScore a[href^="/quiz/"]')
+    ok = nxt.count() == 1 and nxt.inner_text().startswith('다음 문제: ')
+    check(ok, '다 고른 뒤 「다음 문제」가 있다' + (' — ' + nxt.inner_text() if ok else ''))
+    if ok:
+        href = nxt.get_attribute('href')
+        nxt.click(); pg.wait_for_load_state('networkidle')
+        check(pg.url.endswith(href) and href != Q and pg.locator('.quiz__q').count() >= 2 and pg.locator('#quizScore').is_hidden(), '「다음 문제」를 누르면 다른 질문의 문제가 열린다 — ' + pg.locator('h1').inner_text().replace('\n', ' '))
     check(not errs, '화면 스크립트 오류가 없다' + (': ' + '; '.join(errs) if errs else ''))
     b.close()
 print('모두 통과' if not fails else f'실패 {len(fails)}건')

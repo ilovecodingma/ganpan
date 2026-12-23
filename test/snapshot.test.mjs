@@ -92,7 +92,8 @@ test('진료과별 집계와 중복 없는 병원 수', () => {
   const S = PAIR_SIGN + PAIR_CLINIC; const C = PAIR_CLINIC;
   assert.deepEqual(uniqueCounts({ q1: [['h1', 1 + S], ['h2', 0 + C], ['h3', 1 + C], ['h4', 1]], q2: [['h2', 0 + C], ['h5', 0], ['h6', 2 + S], ['h7', 2 + C]] }),
     { one: 7, zero: 2, unsure: 2, nm: { s: [2, 1], c: [3, 1, 1], o: [2, 1, 1] } });
-  assert.deepEqual(a.qs['services-health-dermatology--a'], ['2026-12-13', 2, 2, 1, 0, 0, 6]);
+  // 질문 줄: [주, 이름 수, 하나로 맞은 곳, 전문의 없는 곳, 여럿, 못 찾음, 답 수, 전문의 있는 곳]
+  assert.deepEqual(a.qs['services-health-dermatology--a'], ['2026-12-13', 2, 2, 1, 0, 0, 6, 1]);
 });
 
 test('질문 기록에서 병원별 언급을 뽑는다', async () => {
