@@ -23,6 +23,10 @@ export function readSaved(dir) {
 export function regIndex() {
   return JSON.parse(fs.readFileSync(path.join(DATA, 'reg', 'index.json'), 'utf8'));
 }
+/** 전국 등록 자료에서 둘 이상 나오는 본이름 묶음(scripts/dups.mjs 가 만든다). 없으면 null */
+export function loadDups() {
+  try { return new Set(JSON.parse(fs.readFileSync(path.join(DATA, 'reg', 'dups.json'), 'utf8'))); } catch { return null; }
+}
 const shardCache = new Map();
 export async function loadShard(sido, i) {
   const k = sido + '/' + i;

@@ -9,6 +9,7 @@
     "deploy": "wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
     "registry": "python -I -X utf8 scripts/build_registry.py",
+    "dups": "node scripts/dups.mjs",
     "snapshot": "node scripts/snapshot.mjs",
     "og": "python -X utf8 scripts/og.py",
     "phone": "python -X utf8 scripts/phone.py"

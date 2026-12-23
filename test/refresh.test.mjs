@@ -73,7 +73,7 @@ test('새 주 측정이 끝나면 저장한 질문을 다시 읽어 덮는다', 
   const ov = store.meta('overlay');
   assert.equal(ov.week, '2026-12-20'); assert.equal(ov.fresh[SLUG], '2026-12-20');
   assert.deepEqual(ov.index.qs[SLUG].slice(0, 4), ['2026-12-20', 3, 3, 2]);
-  assert.deepEqual(ov.index.leaves['services-health-dermatology'].uniq, { one: 3, zero: 2 });
+  assert.deepEqual(ov.index.leaves['services-health-dermatology'].uniq, { one: 3, zero: 2, unsure: 0 });
   assert.equal(store.clinic('aaaaaaaaaa05').m[0][0], SLUG);
   // 다시 돌면 받을 것이 없고, /runs 도 6시간 안에는 다시 묻지 않는다
   const again = await runStep(store, { env: { GENRANK_API_KEY: KEY }, fetch: up.f, asset, now: 2000 });

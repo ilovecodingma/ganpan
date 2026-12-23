@@ -3,6 +3,20 @@
 import { LEAVES, MODEL_IDS, resolveRegion } from './subjects.js';
 import { matchName, prepareRows, parseName, norm } from './match.js';
 
+// 동네 낱말 없이 이웃 시군구에서 찾은 곳은 질문 지역에서 이 거리 안이거나 병원급일 때만 잇는다(멀리 있는, 이름만 같은 의원을 잇지 않게)
+const NEAR_KM = 15;
+const WIDE_KINDS = new Set(['병원', '종합병원', '상급종합', '보건의료원']);
+function centroid(cands) {
+  let x = 0; let y = 0; let n = 0;
+  for (const c of cands) { const r = c.row; if (r[11] > 0 && r[12] > 0) { x += r[11]; y += r[12]; n++; } }
+  return n ? [x / n, y / n] : null;
+}
+function kmFrom(center, row) {
+  if (!(row[11] > 0 && row[12] > 0)) return Infinity;
+  const dy = (row[12] - center[1]) * 111.2; const dx = (row[11] - center[0]) * 111.2 * Math.cos((center[1] * Math.PI) / 180);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
 export function leafOf(slug) {
   const i = slug.indexOf('--');
   return i < 0 ? [slug, null] : [slug.slice(0, i), slug.slice(i + 2)];
@@ -17,6 +31,20 @@ export function specialists(row, leafKey) {
     if (v !== undefined) n = (n || 0) + v;
   }
   return n;
+}
+
+const ALT_KINDS = new Set(['한의원', '한방병원', '치과의원', '치과병원']);
+/**
+ * 등록 자료로 「이 과 전문의가 있다·없다」를 말할 수 있는가.
+ * v: 1 있다 · 0 없다 · 2 판단하지 않음. why: alt 한의원·치과(의과 전문의 자료와 견줄 수 없다), nodoc 등록 의사 수가 0, sign 간판에는 그 과목이 있는데 전문의 수가 0(자료가 어긋난다)
+ * @returns {{v: 0|1|2, why: ''|'alt'|'nodoc'|'sign'}}
+ */
+export function judge(row, leafKey) {
+  if (ALT_KINDS.has(row[2])) return { v: 2, why: 'alt' };
+  if ((specialists(row, leafKey) || 0) > 0) return { v: 1, why: '' };
+  if (!row[7]) return { v: 2, why: 'nodoc' };
+  if (signHasSubject(row[1], leafKey)) return { v: 2, why: 'sign' };
+  return { v: 0, why: '' };
 }
 
 function contextLines(text, p) {
@@ -38,7 +66,7 @@ function contextLines(text, p) {
  * @param {object} regIndex
  * @param {(sido: string, i: number) => Promise<object>} loadShard 등록 자료 조각 읽기
  */
-export async function buildQuestion(result, region, parentSlug, regIndex, loadShard, places = []) {
+export async function buildQuestion(result, region, parentSlug, regIndex, loadShard, places = [], dups = null) {
   const slug = result.question.slug;
   const [leafKey] = leafOf(slug);
   const parts = resolveRegion(region, parentSlug, regIndex);
@@ -58,6 +86,13 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
     for (const c of wider) byId.set(c.id, c);
     return wider;
   };
+  let center;
+  const reachable = (c) => {
+    if (!c) return false;
+    if (WIDE_KINDS.has(c.row[2])) return true;
+    if (center === undefined) center = centroid(cands);
+    return !!center && kmFrom(center, c.row) <= NEAR_KM;
+  };
   const words = [region.name_ko, ...(region.aliases || []), region.slug];
   const models = (result.models || []).map((m) => m.model_id);
   const order = MODEL_IDS.filter((m) => models.includes(m)).concat(models.filter((m) => !MODEL_IDS.includes(m)));
@@ -74,11 +109,13 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
       let it = items.get(e.name);
       if (!it) {
         const ctx = contextLines(text, parseName(e.name));
-        let m = matchName(e.name, cands, { words, context: ctx, strict: sidoLevel, places });
+        let m = matchName(e.name, cands, { words, context: ctx, strict: sidoLevel, places, dups });
+        // 「○○피부과」(AI) ↔ 「○○의원」(등록)은 그 의원이 이 과목을 진료과목으로 올려 두었을 때만 같은 곳으로 본다
+        if (m.status === 'one' && m.lv === 'C' && specialists(byId.get(m.id).row, leafKey) === null) m = { status: 'none' };
         let out = 0;
         if (m.status === 'none' && !sidoLevel) {
-          const m2 = matchName(e.name, await widen(), { words, context: ctx, strict: true, needPlace: true, places });
-          if (m2.status === 'one') { m = m2; out = 1; }
+          const m2 = matchName(e.name, await widen(), { words, context: ctx, strict: true, needPlace: true, places, dups });
+          if (m2.status === 'one' && (m2.own || reachable(byId.get(m2.id)))) { m = m2; out = 1; }
         }
         it = { n: e.name, e: e.slug || null, m: [], r: 99, st: m.status };
         if (m.status === 'one') { it.id = m.id; it.lv = m.lv; if (m.renamed) it.rn = 1; if (out) it.out = 1; }
@@ -120,7 +157,7 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
 
 /** 질문 기록 하나의 집계 */
 export function tally(q) {
-  const t = { names: 0, one: 0, has: 0, zero: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} };
+  const t = { names: 0, one: 0, has: 0, zero: 0, unsure: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} };
   for (const it of q.items) {
     if (it.st === 'skip') { t.skip++; continue; }
     t.names++;
@@ -129,15 +166,15 @@ export function tally(q) {
     else {
       t.one++;
       const row = q.hosp[it.id];
-      const sp = specialists(row, q.leaf);
-      const has = (sp || 0) > 0;
-      if (has) t.has++; else t.zero++;
-      if (it.rn && !has) t.renamed++;
+      const jv = judge(row, q.leaf).v;
+      const has = jv === 1;
+      if (jv === 1) t.has++; else if (jv === 0) t.zero++; else t.unsure++;
+      if (it.rn && jv === 0) t.renamed++;
       if (has && !signHasSubject(row[1], q.leaf)) t.hidden++;
       for (const mi of it.m) {
         const id = q.models[mi];
         const b = t.byModel[id] || (t.byModel[id] = { one: 0, zero: 0 });
-        b.one++; if (!has) b.zero++;
+        b.one++; if (jv === 0) b.zero++;
       }
     }
   }
@@ -166,16 +203,17 @@ export function placesOf(regions, regIndex) {
   return out;
 }
 
-/** 진료과 하나의 {질문: [[병원 id, 전문의 있음 1/0]]} 에서 중복 없는 병원 수를 센다 */
+/** 진료과 하나의 {질문: [[병원 id, 1 있음 · 0 없음 · 2 판단 안 함]]} 에서 중복 없는 병원 수를 센다 */
 export function uniqueCounts(pairsOfLeaf) {
   const seen = new Map();
   for (const list of Object.values(pairsOfLeaf)) for (const [id, has] of list) seen.set(id, has);
   let zero = 0;
-  for (const has of seen.values()) if (!has) zero++;
-  return { one: seen.size, zero };
+  let unsure = 0;
+  for (const has of seen.values()) { if (has === 0) zero++; else if (has === 2) unsure++; }
+  return { one: seen.size, zero, unsure };
 }
 
-const SUM_KEYS = ['names', 'one', 'has', 'zero', 'many', 'none', 'skip', 'renamed', 'hidden'];
+const SUM_KEYS = ['names', 'one', 'has', 'zero', 'unsure', 'many', 'none', 'skip', 'renamed', 'hidden'];
 /**
  * 질문별 집계를 진료과별로 모은다. 스냅샷 만들기와 주간 갱신이 같은 함수를 쓴다.
  * @param {Record<string, {week: string, answers: number, said: number, tally: object}>} per 질문 slug → 집계
@@ -187,7 +225,7 @@ export function aggregate(per, pairs) {
     const p = per[slug]; const t = p.tally; const [leaf] = leafOf(slug);
     if (p.week > week) week = p.week;
     qs[slug] = [p.week, t.names, t.one, t.zero, t.many, t.none, p.answers];
-    const a = leaves[leaf] || (leaves[leaf] = { q: 0, answers: 0, said: 0, names: 0, one: 0, has: 0, zero: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} });
+    const a = leaves[leaf] || (leaves[leaf] = { q: 0, answers: 0, said: 0, names: 0, one: 0, has: 0, zero: 0, unsure: 0, many: 0, none: 0, skip: 0, renamed: 0, hidden: 0, byModel: {} });
     a.q++; a.answers += p.answers; a.said += p.said;
     for (const k of SUM_KEYS) a[k] += t[k] || 0;
     for (const [m, b] of Object.entries(t.byModel || {})) { const x = a.byModel[m] || (a.byModel[m] = { one: 0, zero: 0 }); x.one += b.one; x.zero += b.zero; }
@@ -202,7 +240,7 @@ export function pairsAndMentions(q, modelIds) {
   for (const it of q.items) {
     if (it.st !== 'one') continue;
     const row = q.hosp[it.id];
-    pairs.push([it.id, (specialists(row, q.leaf) || 0) > 0 ? 1 : 0]);
+    pairs.push([it.id, judge(row, q.leaf).v]);
     mentions.push({ id: it.id, row, m: [q.slug, it.n, it.m.map((i) => modelIds.indexOf(q.models[i]))] });
   }
   return { pairs, mentions };
@@ -213,7 +251,7 @@ export function pairsAndMentions(q, modelIds) {
  * 돌려주는 files 의 키는 public/data/snap 아래 경로: q/{slug}.json, h/{앞 두 글자}.json, pairs/{leaf}.json, tallies.json, index.json, regions.json, ids.json
  * @param {{results: Map<string, any>, regions: any[], regIndex: any, loadShard: Function, now?: Date}} o
  */
-export async function assemble({ results, regions, regIndex, loadShard, now = new Date() }) {
+export async function assemble({ results, regions, regIndex, loadShard, dups = null, now = new Date() }) {
   const byId = new Map(regions.map((r) => [r.id, r]));
   const places = placesOf(regions, regIndex);
   const files = {}; const per = {}; const pairs = {}; const clinics = new Map();
@@ -225,7 +263,7 @@ export async function assemble({ results, regions, regIndex, loadShard, now = ne
     if (!region) continue;
     const parent = region.parent_id ? byId.get(region.parent_id).slug : null;
     const sido = parent || region.slug;
-    const q = await buildQuestion(res, region, parent, regIndex, loadShard, places[sido] || []);
+    const q = await buildQuestion(res, region, parent, regIndex, loadShard, places[sido] || [], dups);
     q.tally = tally(q);
     files[`q/${slug}.json`] = q; questions++;
     per[slug] = { week: q.week, answers: q.answers, said: q.said, tally: q.tally };

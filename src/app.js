@@ -4,7 +4,7 @@ import { Data, meters } from './data.js';
 import { weekLabel, monthLabel, num } from './html.js';
 import { LEAVES, SIDO_NAME, sggLabel, SUBJECTS } from './subjects.js';
 import { norm } from './match.js';
-import { specialists } from './snapshot.js';
+import { specialists, judge } from './snapshot.js';
 import * as R from './render.js';
 
 const HTML_HEADERS = {
@@ -81,7 +81,7 @@ async function home(data, origin) {
   const d = index.leaves['services-health-dermatology'];
   return page(origin, '/', {
     title: `${R.SITE} — AI가 추천한 병원, 그 과 전문의가 있나`,
-    desc: d ? `${weekLabel(index.week)} AI 6곳이 「피부과 추천」으로 부른 병원 ${num(d.uniq.one)}곳 중 ${num(d.uniq.zero)}곳은 피부과 전문의가 없습니다. 지역과 진료과를 고르면 병원마다 등록 전문의 수를 간판으로 보여 줍니다.` : 'AI가 추천한 병원에 그 과 전문의가 있는지 심평원 등록 자료로 봅니다.',
+    desc: d ? `${weekLabel(index.week)} AI 6곳이 「피부과 추천」으로 부른 병원 ${num(d.uniq.one)}곳 중 ${num(d.uniq.zero)}곳은 등록 자료에 피부과 전문의가 없습니다. 지역과 진료과를 고르면 병원마다 등록 전문의 수를 간판으로 보여 줍니다.` : 'AI가 추천한 병원에 그 과 전문의가 있는지 심평원 등록 자료로 봅니다.',
     image: '/og/home.png', week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index),
     body: R.homeBody(index, regions, {}),
     jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: R.SITE, url: origin + '/', inLanguage: 'ko' },
@@ -109,7 +109,7 @@ async function category(data, leafKey, origin) {
   if (!LEAVES[leafKey] || !index.leaves[leafKey]) return notFound(origin, `/c/${leafKey}`, '이 진료과는 다루지 않습니다.');
   const leaf = LEAVES[leafKey]; const a = index.leaves[leafKey];
   return page(origin, `/c/${leafKey}`, {
-    title: `${leaf.label} 추천 — AI가 부른 병원 ${num(a.uniq.one)}곳 중 ${num(a.uniq.zero)}곳은 ${leaf.word} 전문의 없음 | ${R.SITE}`,
+    title: `${leaf.label} 추천 — AI가 부른 병원 ${num(a.uniq.one)}곳 중 ${num(a.uniq.zero)}곳은 ${leaf.word} 전문의 등록 없음 | ${R.SITE}`,
     desc: `${weekLabel(index.week)} AI 6곳이 지역 ${a.q}곳의 「${leaf.label} 추천」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 지역별로 간판과 전문의 수를 봅니다.`,
     image: `/og/c/${leafKey}.png`, week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index, (q) => q.startsWith(leafKey + '--')),
     body: R.categoryBody(leafKey, index, await data.regions()),
@@ -150,7 +150,7 @@ async function question(data, slug, url, origin) {
   });
   const t = q.tally; const head = R.regionTitle(q, reg);
   return page(origin, `/q/${slug}`, {
-    title: `${head} 추천 — AI가 부른 ${t.one}곳 중 ${t.zero}곳은 ${leaf.word} 전문의 없음 | ${R.SITE}`,
+    title: `${head} 추천 — AI가 부른 ${t.one}곳 중 ${t.zero}곳은 ${leaf.word} 전문의 등록 없음 | ${R.SITE}`,
     desc: `${weekLabel(q.week)} AI ${q.models.length}곳이 「${q.text}」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 하나로 맞은 ${t.one}곳 중 ${t.has}곳에 ${leaf.word} 전문의가 있습니다. 전화로 물을 말과 가까운 전문의 의원도 함께.`,
     image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: f !== 'all',
     body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, stale: q.week < index.week, latest: index.week }),
@@ -187,8 +187,8 @@ async function clinic(data, id, url, origin) {
   }
   const where = [SIDO_NAME[c.sido] || '', sggLabel(c.sido || '', row[15] || ''), row[3]].filter(Boolean).join(' ');
   return page(origin, `/h/${id}`, {
-    title: `${row[1]}(${where}) — ${leaf.word} 전문의 ${sp}명, AI가 부른 질문 ${c.m.length}개 | ${R.SITE}`,
-    desc: `${row[1]}의 심평원 등록 자료(${monthLabel(index.regMonth)}): ${leaf.word} 전문의 ${sp}명, 의사 ${row[7]}명, ${row[6] ? row[6].slice(0, 4) + '년 개설' : '개설일 미상'}. ${weekLabel(index.week)} AI가 이 병원을 부른 질문 ${c.m.length}개.`,
+    title: judge(row, leafKey).v === 2 ? `${row[1]}(${where}) — 등록 자료와 AI가 부른 질문 ${c.m.length}개 | ${R.SITE}` : `${row[1]}(${where}) — ${leaf.word} 전문의 ${sp}명, AI가 부른 질문 ${c.m.length}개 | ${R.SITE}`,
+    desc: `${row[1]}의 심평원 등록 자료(${monthLabel(index.regMonth)}): ${judge(row, leafKey).v === 2 ? '' : `${leaf.word} 전문의 ${sp}명, `}의사 ${row[7]}명, ${row[6] ? row[6].slice(0, 4) + '년 개설' : '개설일 미상'}. ${weekLabel(index.week)} AI가 이 병원을 부른 질문 ${c.m.length}개.`,
     image: top ? `/og/q/${top[0]}.png` : `/og/c/${leafKey}.png`, week: index.week, regMonth: index.regMonth, notes: data.notes,
     body: R.clinicBody(c, { leaf: leafKey, from: fromOk ? from : '', fromLabel: fromOk ? qText[from] : '', regMonth: index.regMonth, week: index.week, qText, qWeek, nearby }),
     jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${leafKey}`], [row[1], `/h/${id}`]]),
@@ -284,7 +284,11 @@ async function adminRefresh(request, env) {
   const auth = request.headers.get('authorization') || '';
   if (!env.ADMIN_TOKEN || auth !== 'Bearer ' + env.ADMIN_TOKEN) return json({ error: '권한 없음' }, 401);
   if (!env.STORE) return json({ error: '저장소 없음' }, 503);
-  return json(await env.STORE.get(env.STORE.idFromName('main')).tick(true));
+  // ?reread=N: 새 주가 없어도 앞의 N문항(많아야 12)을 다시 읽어 본다. 걸린 시간(ms)을 함께 돌려준다
+  const reread = Math.max(0, Math.min(12, Number(new URL(request.url).searchParams.get('reread')) || 0));
+  const t0 = Date.now();
+  const out = await env.STORE.get(env.STORE.idFromName('main')).tick(true, reread);
+  return json({ ...out, ms: Date.now() - t0 });
 }
 
 /* sitemap 은 나눠서 낸다: /sitemap.xml 이 목록이고, 쪽 묶음(/sitemap-main.xml)과 병원 쪽 열여섯 묶음(/sitemap-h-0.xml … f.xml).

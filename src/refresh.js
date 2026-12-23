@@ -42,7 +42,7 @@ export function latestCompleted(runs) {
 /**
  * 갱신 한 걸음. 많아야 /runs 1번 + /questions/results 1번을 부른다.
  * @param {object} store meta/setMeta/fresh/putQuestion/tallies/pairs 를 가진 저장소
- * @param {{env: object, fetch?: Function, asset: (path: string) => Promise<any>, now: number, force?: boolean}} deps
+ * @param {{env: object, fetch?: Function, asset: (path: string) => Promise<any>, now: number, force?: boolean, reread?: number}} deps
  * @returns {Promise<{state: string, got?: number, left?: number, week?: string, error?: string}>}
  */
 export async function runStep(store, deps) {
@@ -62,7 +62,9 @@ export async function runStep(store, deps) {
       if (w && w > latest) { latest = w; store.setMeta('latestWeek', latest); }
     }
     const base = await deps.asset('snap/index.json');
-    const pending = latest ? pendingSlugs(base.qs, store.fresh(), latest, now) : [];
+    let pending = latest ? pendingSlugs(base.qs, store.fresh(), latest, now) : [];
+    // 관리용: 새 주가 없어도 앞의 몇 문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 확인한다
+    if (!pending.length && deps.reread > 0) pending = Object.keys(base.qs).sort().slice(0, Math.min(BATCH, deps.reread));
     if (!pending.length) { const out = { state: 'current', week: latest, at: now }; store.setMeta('state', out); return out; }
     const can = allowance(quota);
     if (can < 1) { const out = { state: 'no-budget', left: pending.length, week: latest, at: now }; store.setMeta('state', out); return out; }
@@ -74,6 +76,9 @@ export async function runStep(store, deps) {
     const byId = new Map(regions.map((x) => [x.id, x]));
     const shaped = regions.map((x) => ({ id: x.id, slug: x.slug, level: x.level, parent_id: x.parent ? (regions.find((p) => p.slug === x.parent) || {}).id : null, name_ko: x.name, aliases: x.aliases }));
     const places = placesOf(shaped, regIndex);
+    // 전국에 둘 이상 있는 본이름(이웃 시군구에서 찾을 때 쓴다). 못 읽으면 이웃 시군구에서는 동네 낱말이 맞는 이름만 받는다
+    const dupList = await deps.asset('reg/dups.json');
+    const dups = Array.isArray(dupList) ? new Set(dupList) : null;
     const shards = new Map();
     const loadShard = async (sido, i) => {
       const k = sido + '/' + i;
@@ -90,7 +95,7 @@ export async function runStep(store, deps) {
       const sido = sidoOf(reg);
       if (sido !== lastSido) { shards.clear(); lastSido = sido; }
       const region = { slug: reg.slug, level: reg.level, name_ko: reg.name, aliases: reg.aliases };
-      const q = await buildQuestion(res, region, reg.parent, regIndex, loadShard, places[sido] || []);
+      const q = await buildQuestion(res, region, reg.parent, regIndex, loadShard, places[sido] || [], dups);
       q.tally = tally(q);
       store.putQuestion(q, pairsAndMentions(q, MODEL_IDS), now);
       seen.add(q.slug); got++;

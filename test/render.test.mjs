@@ -46,7 +46,7 @@ test('층: 등록 사실, 부른 AI, GenRank.com 링크, 측정 주, 이어 할 
   const r = [...row('aaaaaaaaaa02', '다솜의원', { subj: { 0: 0 }, gp: 3, sp: 0, doctors: 3, tel: '02-555-0000' }), '강남구'];
   const q = { slug: D + '--seoul-gangnam', leaf: D, sido: 'seoul', week: '2026-12-20', models: ['openai/gpt-6-luna', 'serpapi/naver-ai-mode'], hosp: { aaaaaaaaaa02: r } };
   const out = String(floor({ n: '다솜피부과', e: '다솜피부과-seoul-gangnam', m: [1], r: 2, st: 'one', id: 'aaaaaaaaaa02', lv: 'C', rn: 1 }, q, 3));
-  assert.match(out, /floor--off/); assert.match(out, /피부과 전문의 없음/); assert.match(out, /의사 3명\(일반의 3\)/);
+  assert.match(out, /floor--off/); assert.match(out, /피부과 전문의 등록 없음/); assert.match(out, /의사 3명\(일반의 3\)/);
   assert.match(out, /AI가 부른 이름: 다솜피부과 — 등록 이름에는 「피부과」가 없습니다/);
   assert.match(out, /AI 2곳 중 <b>1곳<\/b>이 부름: 네이버 AI탭/);
   assert.ok(out.includes(grEntity('다솜피부과-seoul-gangnam'))); assert.match(out, /class="wk">2026년 12월 20일 주/);

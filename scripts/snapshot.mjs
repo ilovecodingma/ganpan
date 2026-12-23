@@ -3,7 +3,7 @@
 //   node scripts/snapshot.mjs --live --save <응답 폴더>   API 에서 받아 저장하고 만들기(키는 .dev.vars 나 환경 변수 GENRANK_API_KEY)
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA, ROOT, readSaved, regIndex, loadShard } from './lib.mjs';
+import { DATA, ROOT, readSaved, regIndex, loadShard, loadDups } from './lib.mjs';
 import { assemble } from '../src/snapshot.js';
 import { LEAVES, LEAF_KEYS } from '../src/subjects.js';
 import { fetchUpstream } from '../src/upstream.js';
@@ -38,7 +38,7 @@ if (live) {
 }
 if (!regions) { console.error('지역 목록(/regions 응답)이 폴더에 없다'); process.exit(1); }
 
-const { files, index, questions } = await assemble({ results, regions, regIndex: regIndex(), loadShard });
+const { files, index, questions } = await assemble({ results, regions, regIndex: regIndex(), loadShard, dups: loadDups() });
 const out = path.join(DATA, 'snap');
 fs.rmSync(out, { recursive: true, force: true });
 for (const [name, body] of Object.entries(files)) {
