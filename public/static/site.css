@@ -1,4 +1,10 @@
-/* 간판의 작은 글씨 — 건물 벽, 흰 아크릴 간판, 불 켜진 창. 휴대폰 한 줄 배치가 기본. */
+/* 간판의 작은 글씨 — 이 서비스를 위해 정한 화면 규칙. 휴대폰 한 줄 배치가 기본이고 폭 700px 이상에서만 옆으로 늘린다.
+   그림: 질문 하나가 건물 한 채, AI가 부른 병원이 층 하나. 층마다 흰 아크릴 간판(.sign)과 창(.win). 창 하나가 그 과 전문의 한 명, 불 켜진 창(--lit)이 등록된 전문의, 꺼진 창 셋이 0명.
+   간판: 「진료과목 ○○」 글자는 이름 글자의 정확히 절반(.sign__jr .5em) — 의료법 시행규칙 제42조의 「2분의 1 이내」를 화면 비율로 옮겼다.
+   순서: 한 줄 결론 → 등록된 곳 중 AI가 부른 수 → 출처와 측정 주 → 걸러 보기 → 층(간판·창·부른 AI·지난 4주에 불린 수·전화) → AI가 부르지 않은 곳 → 이 답은 매주 바뀝니다 → 간판 읽는 법.
+   색 여섯: 벽 --wall, 글자 --ink, 간판 초록 --sign, 틀 --frame, 불빛 --lit, 강조 빨강 --hl. 그라데이션·유리 상자·이모지·색 띠 카드는 쓰지 않는다. 대비는 본문 11.4:1, 보조 글자 6.2:1.
+   글자: 본문 16px, 제목 clamp(25px,7vw,38px), 설명 13px 이상, 낱말에서 끊기(keep-all). 누르는 곳: 단추·걸러 보기·차림표 높이 44px 이상, 전화 단추는 층마다 가장 넓고 짙은 단추 하나.
+   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 13쪽). */
 :root{--wall:#d8d2c4;--wall2:#cbc4b3;--ink:#1c1b19;--sub:#4a463e;--panel:#fbfaf6;--frame:#191a1d;--sign:#0f3d2e;--lit:#ffc94d;--dark:#2b2e34;--hl:#a12b1f}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -59,7 +65,9 @@ main .notice{margin:12px 0}
 .lead .win{display:inline-flex;vertical-align:middle;margin:0 6px 0 0}
 .facts{margin:4px 0;font-size:15px;line-height:1.5}
 .floor--off .facts b{color:var(--hl)}
-.who,.aka{margin:3px 0;font-size:13.5px;color:var(--sub);line-height:1.5}
+.who,.aka,.w4{margin:3px 0;font-size:13.5px;color:var(--sub);line-height:1.5}
+.w4 b{color:var(--ink)}
+.w4__new{font-weight:700;color:var(--ink);border-bottom:2px solid var(--lit)}
 .act{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 12px;background:var(--panel);color:var(--ink);border:2px solid var(--frame);border-radius:3px;font:700 14.5px/1.2 inherit;font-family:inherit;text-decoration:none;cursor:pointer}
 .btn--call,.btn--go{background:var(--sign);color:#fff}
@@ -131,7 +139,13 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 .again{background:var(--wall2);border:2px solid var(--frame);padding:0 14px 8px;margin-top:26px}
 .again .h2{border-top:0;margin-top:6px}
 .again p{margin:6px 0;font-size:15px}
+.again .again__f{font-size:16px;font-weight:700;line-height:1.55}
+.again .meta{font-size:13.5px}
 .my__i{border-bottom:3px solid var(--frame);padding:14px 0}
+.since p{margin:2px 0}
+.since b{font-weight:800}
+.floor__new{display:inline-block;background:var(--lit);border:2px solid var(--frame);padding:1px 7px;font-size:12.5px;font-weight:800;margin:6px 0 2px}
+.recent .rows__v b{color:var(--hl)}
 .my__chg{display:inline-block;background:#ffe08a;border:2px solid var(--frame);padding:2px 8px;font-size:13px;font-weight:700;margin:6px 0}
 .foot{max-width:760px;margin:0 auto;padding:16px;border-top:6px solid var(--frame);font-size:13px;color:var(--sub)}
 .foot p{margin:6px 0}

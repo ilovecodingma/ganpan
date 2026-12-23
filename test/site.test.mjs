@@ -61,6 +61,42 @@ test('질문 쪽: 층마다 등록 사실과 GenRank.com 링크·측정 주, 걸
   assert.match(all.text, /href="tel:020000000"/); assert.match(all.text, /data-copy="안녕하세요/); assert.match(all.text, /data-save="aaaaaaaaaa02"/);
 });
 
+test('질문 쪽: 지난 4주 동안 그 병원이 불린 수와, 4주 동안 답이 얼마나 바뀌었는지를 적는다', async () => {
+  const r = await get(`/q/${D}--seoul-gangnam`);
+  // 가람피부과의원: 이번 주 1번 + 지난 3주 2번·3번 = 6번. 다솜의원: 이번 주 1번뿐. 물은 수는 AI 6곳 × 4주 = 24번(패널 밖 AI의 칸은 세지 않는다)
+  const w = [...r.text.matchAll(/<p class="w4">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
+  assert.deepEqual(w, ['지난 4주 동안은 24번 물어 <b>6번</b> 불렸습니다.', '지난 4주 동안은 24번 물어 <b>1번</b> 불렸고, <span class="w4__new">앞선 3주에는 나오지 않은 이름</span>입니다.']);
+  const sec = (/<section class="again"[\s\S]*?<\/section>/.exec(r.text) || [])[0] || '';
+  assert.match(sec, /id="again-h">이 답은 매주 바뀝니다</);
+  // 4주 동안 불린 이름 6개(지금은 안 나오는 「지난주의원」 포함), 이번 주 5개, 그중 앞선 3주에 없던 이름 3개, 답의 절반(12번) 이상은 「지난주의원」 하나
+  assert.match(sec, /AI 6곳이 이 질문에 <b>24번<\/b> 답하면서 부른 병원 이름은 <b>6개<\/b>입니다\. 이번 주 답에 나온 이름은 <b>5개<\/b>이고, 그 가운데 <b>3개<\/b>는 앞선 3주에는 나오지 않은 이름입니다\. 답의 절반 이상에 나온 이름은 <b>1개<\/b>입니다\./);
+  assert.ok(sec.includes(`https://www.genrank.com/ko-kr/q/${D}--seoul-gangnam`)); assert.match(sec, /class="wk">2026년 11월 29일 주<[\s\S]*class="wk">2026년 12월 20일 주</);
+  // 이번 주에만 불린 이름은 그렇다고 적는다
+  const s2 = await get(`/q/${D}--busan-seomyeon`);
+  assert.match(s2.text, /<p class="w4">지난 4주 동안은 24번 물어 <b>1번<\/b> 불렸고, <span class="w4__new">앞선 3주에는 나오지 않은 이름<\/span>입니다\.<\/p>/);
+  assert.match(s2.text, /이번 주 답에 나온 이름은 <b>1개<\/b>이고, 그 가운데 <b>1개<\/b>는 앞선 3주에는 나오지 않은 이름입니다\. 답의 절반 이상에 나온 이름은 하나도 없습니다\./);
+  // 4주 칸이 없는 응답(부산 전체)은 예전처럼 다음 주 안내만 한다
+  const s3 = await get(`/q/${D}--busan`);
+  assert.doesNotMatch(s3.text, /class="w4"/); assert.match(s3.text, /id="again-h">다음 주에 다시 볼 것</);
+  // 첫 화면의 본보기 줄
+  const home = await get('/');
+  assert.match(home.text, /같은 질문에 지난 4주 동안 24번 답하면서 부른 병원 이름은 <b>6개<\/b>, 이번 주에 부른 이름은 <b class="hl">5개<\/b>이고 답의 절반 이상에 나온 이름은 1개입니다\. <a href="\/q\/services-health-dermatology--seoul-gangnam#again-h">/);
+});
+
+test('지난번 본 뒤 달라진 곳: 질문 쪽과 첫 화면에 화면 스크립트가 쓸 자리와 값이 있다(걸러 본 쪽에는 없다)', async () => {
+  const p = `/q/${D}--seoul-gangnam`;
+  const all = await get(p); const zero = await get(p + '?f=zero');
+  assert.match(all.text, /<div class="notice since" id="since" role="status" hidden><\/div>/);
+  assert.match(all.text, new RegExp(`<ol class="bldg" reversed data-q="${D}--seoul-gangnam" data-week="2026-12-20" data-title="강남 피부과">`));
+  assert.doesNotMatch(zero.text, /id="since"/); assert.doesNotMatch(zero.text, /data-q=/);       // 걸러 본 쪽은 일부만 보여서 적어 두지 않는다
+  assert.match(all.text, /다시 열면 지난번에 본 뒤 새로 불린 곳과 빠진 곳을 맨 위에 적습니다/);
+  const home = await get('/');
+  assert.match(home.text, /<section class="recent" id="recent" data-week="2026-12-20" aria-labelledby="recent-h" hidden>/);
+  assert.match((await get('/about')).text, /본 질문\(지난번 본 뒤 달라진 곳을 알리는 데 씀\)은 이 기기에만 저장됩니다/);
+  const js = await get('/static/app.js');
+  if (js.res.status === 200) assert.match(js.text, /ganpan\.seen\.v1/);
+});
+
 test('질문 쪽: 이 지역에 전문의가 등록된 곳 가운데 AI가 부른 곳을 세고, 부르지 않은 곳을 보여 준다', async () => {
   const r = await get(`/q/${D}--seoul-gangnam`);
   // 강남구 조각에 피부과 전문의가 있는 곳은 셋(가람피부과의원 2명, 한빛대학교병원 9명, 더나인피부과의원 1명), AI가 부른 곳은 가람피부과의원 하나

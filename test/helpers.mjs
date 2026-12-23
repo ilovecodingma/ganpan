@@ -59,15 +59,26 @@ export const REGIONS = [
   { id: 'r-haeundae', slug: 'busan-haeundae', level: 'sigungu', parent_id: 'r-busan', name_ko: '해운대구', aliases: ['해운대', '센텀'] },
 ];
 const MODELS = ['openai/gpt-6-luna', 'anthropic/claude-haiku-5.5', 'google/gemini-3.5-flash-lite', 'serpapi/google-ai-overview', 'serpapi/naver-ai-overview', 'serpapi/naver-ai-mode'];
-/** /questions/results 의 results[] 한 칸 흉내. answers: {모델 번호: [이름…]} */
-export function result(slug, regionId, week, answers, text = '시험 질문') {
+/** /questions/results 의 results[] 한 칸 흉내. answers: {모델 번호: [이름…]}, past: {이름: [모델 번호별 지난 3주에 부른 수…]} 를 주면 cells_4w 도 만든다 */
+export function result(slug, regionId, week, answers, text = '시험 질문', past = null) {
+  const cells = [];
+  if (past) {
+    const names = new Set(Object.keys(past));
+    for (const list of Object.values(answers)) for (const n of list) names.add(n);
+    for (const n of names) MODELS.forEach((m, i) => cells.push({
+      entity_id: 'e-' + n, model_id: m, trials: 4, mentions: ((past[n] || [])[i] || 0) + ((answers[i] || []).includes(n) ? 1 : 0), mean_rank: null, cited: null,
+    }));
+    // 패널에 없는 AI의 칸은 세지 않아야 한다
+    cells.push({ entity_id: 'e-패널밖이름', model_id: 'serpapi/bing-copilot', trials: 1, mentions: 1, mean_rank: 1, cited: null });
+  }
   return {
+    ...(past ? { cells_4w: { from_week: '2026-11-29', to_week: week, cells } } : {}),
     question: { slug, text, region_id: regionId, status: 'active' }, week_start: week,
     models: MODELS.map((m) => ({ model_id: m })),
     responses: MODELS.map((m, i) => ({
       model_id: m, status: answers[i] ? 'ok' : 'empty', measured_at: week + 'T03:00:00Z', week_start: week,
       response_text: (answers[i] || []).map((n) => `- ${n}: 전문의 진료`).join('\n'),
-      entities: (answers[i] || []).map((n, k) => ({ id: 'e' + k, slug: n + '-x', name: n, rank: k + 1 })),
+      entities: (answers[i] || []).map((n, k) => ({ id: 'e-' + n, slug: n + '-x', name: n, rank: k + 1 })),
     })),
   };
 }
@@ -79,8 +90,10 @@ export async function miniAssets() {
   const leaves = [{ key: D, published: true }, { key: P, published: true }];
   const regions = REGIONS.map((r) => ({ ...r, leaves: r.level === 'sigungu' || r.slug === 'busan' ? leaves : [] }));
   const results = new Map([
-    [`${D}--seoul-gangnam`, result(`${D}--seoul-gangnam`, 'r-gangnam', W, { 0: ['가람피부과의원', '다솜피부과'], 5: ['다솜의원', '어디에도없는의원', '대한피부과학회'] }, '강남 피부과 추천해 줘')],
-    [`${D}--busan-seomyeon`, result(`${D}--busan-seomyeon`, 'r-seomyeon', W, { 1: ['새봄의원'] }, '서면 피부과 추천해 줘')],
+    [`${D}--seoul-gangnam`, result(`${D}--seoul-gangnam`, 'r-gangnam', W, { 0: ['가람피부과의원', '다솜피부과'], 5: ['다솜의원', '어디에도없는의원', '대한피부과학회'] }, '강남 피부과 추천해 줘',
+      // 지난 3주: 가람피부과의원은 두 AI가 2번·3번, 다솜피부과는 한 번, 지금은 안 나오는 「지난주의원」이 4번·4번·4번(답의 절반)
+      { 가람피부과의원: [2, 3], 다솜피부과: [1], 지난주의원: [3, 3, 3, 3] })],
+    [`${D}--busan-seomyeon`, result(`${D}--busan-seomyeon`, 'r-seomyeon', W, { 1: ['새봄의원'] }, '서면 피부과 추천해 줘', {})],
     [`${D}--busan`, result(`${D}--busan`, 'r-busan', W, { 2: ['라온의원'] }, '부산 피부과 추천해 줘')],
     [`${P}--seoul-gangnam`, result(`${P}--seoul-gangnam`, 'r-gangnam', W, {}, '강남 성형외과 추천해 줘')],
   ]);

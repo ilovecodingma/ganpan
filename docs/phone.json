@@ -40,7 +40,7 @@
   "signSmall": 11.34,
   "firstFloor": {
    "w": 316,
-   "h": 341,
+   "h": 364,
    "x": 22
   },
   "window": {
@@ -77,7 +77,7 @@
   "signSmall": 11.34,
   "firstFloor": {
    "w": 316,
-   "h": 409,
+   "h": 432,
    "x": 22
   },
   "window": {
@@ -385,7 +385,7 @@
   "signSmall": 12.285,
   "firstFloor": {
    "w": 346,
-   "h": 343,
+   "h": 366,
    "x": 22
   },
   "window": {
@@ -422,7 +422,7 @@
   "signSmall": 12.285,
   "firstFloor": {
    "w": 346,
-   "h": 369,
+   "h": 393,
    "x": 22
   },
   "window": {
@@ -730,7 +730,7 @@
   "signSmall": 12.978,
   "firstFloor": {
    "w": 368,
-   "h": 344,
+   "h": 367,
    "x": 22
   },
   "window": {
@@ -767,7 +767,7 @@
   "signSmall": 12.978,
   "firstFloor": {
    "w": 368,
-   "h": 372,
+   "h": 395,
    "x": 22
   },
   "window": {

@@ -148,6 +148,27 @@ test('실제 스냅샷 — 전문의 등록 기관 가운데 AI가 부른 곳: �
   assert.match(g.text, /AI가 모두 불렀습니다/); assert.doesNotMatch(g.text, /부르지 않은 [\d,]+곳 보기/);
 });
 
+test('실제 스냅샷 — 지난 4주: 모든 질문에 4주 수가 있고, 층마다 적은 수와 구역의 수가 기록과 맞는다', { skip }, async () => {
+  let fresh = 0;
+  for (const slug of Object.keys(index.qs)) {
+    const q = read(`q/${slug}.json`);
+    assert.ok(q.w4 && q.w4.asked > 0 && q.w4.names >= q.w4.now && q.w4.now >= q.w4.fresh && q.w4.names >= q.w4.half, slug);
+    for (const it of q.items) { assert.ok(it.w >= it.m.length && it.w <= q.w4.asked, slug + ' ' + it.n); if (it.w === it.m.length) fresh++; }
+  }
+  assert.ok(fresh > 0);
+  const slug = 'services-health-dermatology--seoul-gangnam';
+  const q = read(`q/${slug}.json`); const a = await get('/q/' + slug);
+  const lines = [...a.text.matchAll(/<p class="w4">지난 4주 동안은 (\d+)번 물어 <b>(\d+)번<\/b>/g)];
+  assert.equal(lines.length, (a.text.match(/<li class="floor /g) || []).length);            // 층마다 한 줄
+  assert.ok(lines.every((m) => Number(m[1]) === q.w4.asked));
+  assert.deepEqual(lines.map((m) => Number(m[2])), q.items.filter((it) => it.st === 'one').map((it) => it.w));
+  const sec = /<section class="again"[\s\S]*?<\/section>/.exec(a.text)[0];
+  assert.ok(sec.includes(`<b>${q.w4.asked}번</b> 답하면서 부른 병원 이름은 <b>${q.w4.names}개</b>`)); assert.ok(sec.includes(`이번 주 답에 나온 이름은 <b>${q.w4.now}개</b>`));
+  assert.ok(sec.includes(`https://www.genrank.com/ko-kr/q/${slug}`));
+  const home = await get('/');
+  assert.ok(home.text.includes(`부른 병원 이름은 <b>${q.w4.names}개</b>, 이번 주에 부른 이름은 <b class="hl">${q.w4.now}개</b>`));
+});
+
 test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있다', { skip }, async () => {
   const robots = (await get('/robots.txt')).text;
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);

@@ -89,7 +89,7 @@ async function home(data, origin) {
     if (eq) {
       const er = await data.region(eq.region);
       const cv = await coverage(data, eq, er);
-      if (er && cv.list.length) ex = { slug: EXAMPLE, text: eq.text, week: eq.week, where: er.name, word: LEAVES[eq.leaf].word, all: cv.list.length, called: cv.called.length };
+      if (er && cv.list.length) ex = { slug: EXAMPLE, text: eq.text, week: eq.week, where: er.name, word: LEAVES[eq.leaf].word, all: cv.list.length, called: cv.called.length, w4: eq.w4 || null };
     }
   } catch { ex = null; }
   return page(origin, '/', {
@@ -374,7 +374,7 @@ async function status(data) {
     try {
       const s = await st.status();
       const state = s.state || {};
-      const words = { current: '최신 주까지 받음', fetched: `받는 중(남은 질문 ${state.left ?? 0}개)`, 'no-budget': `하루 한도를 남기려고 쉬는 중(남은 질문 ${state.left ?? 0}개)`, 'no-key': '서버에 API 키가 없음', waiting: '다시 시도할 때를 기다리는 중', error: `지난 시도 실패(${state.error || ''})` };
+      const words = { current: '최신 주까지 받음', fetched: state.left ? `받는 중(남은 질문 ${state.left}개)` : '최신 주까지 받음', 'no-budget': `하루 한도를 남기려고 쉬는 중(남은 질문 ${state.left ?? 0}개)`, 'no-key': '서버에 API 키가 없음', waiting: '다시 시도할 때를 기다리는 중', error: `지난 시도 실패(${state.error || ''})` };
       out.refresh = words[state.state] || '아직 돌지 않음';
       out.latestWeek = s.latestWeek || null; out.refreshed = s.fresh; out.checkedAt = s.runsCheckedAt ? new Date(s.runsCheckedAt).toISOString() : null;
       // 걸음을 시작했는데 5분 넘게 끝난 기록이 없으면 서버 한도(CPU·메모리)로 끊긴 것이다

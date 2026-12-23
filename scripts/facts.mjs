@@ -53,5 +53,26 @@ for (const [k, v] of Object.entries(LEAVES)) {
 }
 L.push('', '탈모·모발이식과 난임은 전문의 과목(피부과·성형외과, 산부인과)이 그 진료를 하는 곳 전체를 뜻하지 않아 세지 않는다. AI가 부르지 않았다는 것은 그 질문의 그 주 답에 이름이 없었다는 뜻이고, 병원의 좋고 나쁨과는 상관없다. 신촌처럼 두 구에 걸친 동네를 묻는 질문에서는 AI가 부른 곳의 등록 주소가 이웃 구인 경우가 있는데, 그런 곳은 그 지역의 수에 넣지 않고 질문 쪽에 따로 적는다.', '',
   '병원의 좋고 나쁨이 아니라 답에 오른 곳의 등록 사실이다. 전문의가 아니어도 그 과목을 진료할 수 있다.', '');
+
+// 지난 4주(이번 주 포함) 동안 같은 질문의 답이 얼마나 바뀌었나: 응답의 cells_4w 를 센 값(src/snapshot.js window4 → 질문 기록의 w4)
+const qdir = path.join(DATA, 'snap', 'q');
+const w4 = {}; const all4 = { q: 0, names: 0, now: 0, fresh: 0, half: 0, zero: 0 }; let w4from = ''; let w4to = ''; let asked = 0;
+for (const f of fs.readdirSync(qdir)) {
+  const q = JSON.parse(fs.readFileSync(path.join(qdir, f), 'utf8'));
+  if (!q.w4) continue;
+  w4from = q.w4.from; w4to = q.w4.to; asked = q.w4.asked;
+  const c = w4[q.leaf] || (w4[q.leaf] = { q: 0, names: 0, now: 0, fresh: 0, half: 0, zero: 0 });
+  for (const t of [c, all4]) { t.q++; t.names += q.w4.names; t.now += q.w4.now; t.fresh += q.w4.fresh; t.half += q.w4.half; if (!q.w4.half) t.zero++; }
+}
+if (all4.q) {
+  L.push('## 같은 질문의 답은 4주 동안 얼마나 바뀌나', '',
+    `GenRank.com 은 같은 질문을 매주 다시 묻는다. 질문 응답의 \`cells_4w\`(${w4from} 주부터 ${w4to} 주까지, 이번 주 포함 4주)에서 이번 주 패널 AI 6곳의 답만 세었다. 질문 하나에 물은 수는 ${asked}번(6곳 × 4주)이다.`, '',
+    '| 진료과 | 질문 | 4주 동안 불린 이름 | 이번 주에 불린 이름 | 그중 앞선 3주에 없던 이름 | 답의 절반 이상에 나온 이름 | 그런 이름이 하나도 없는 질문 |', '|---|---|---|---|---|---|---|');
+  const line = (label, c) => `| ${label} | ${c.q} | ${n(c.names)} | ${n(c.now)} (${pct(c.now, c.names)}%) | ${n(c.fresh)} (${pct(c.fresh, c.now)}%) | ${n(c.half)} (${pct(c.half, c.names)}%) | ${c.zero} |`;
+  for (const [k, v] of Object.entries(LEAVES)) if (w4[k]) L.push(line(v.label, w4[k]));
+  L.push(line('**모두**', all4), '',
+    '이름은 GenRank.com 이 답에서 뽑은 이름 단위다(등록 자료와 맞추기 전). 「앞선 3주에 없던 이름」은 4주 동안 불린 수가 이번 주에 불린 수와 같은 이름이다. 질문 쪽은 병원마다 「지난 4주 동안은 24번 물어 몇 번」을 적고, 아래 「이 답은 매주 바뀝니다」 구역에 이 질문의 수를 적는다.',
+    '많이 불렸다고 좋은 병원이라는 뜻이 아니다. AI가 한 번 부른 이름과 여러 주에 걸쳐 부른 이름을 구별해 보라는 수다.', '');
+}
 fs.writeFileSync(path.join(ROOT, 'docs', 'facts.md'), L.join('\n'));
 console.log(L.slice(8, 22).join('\n'));

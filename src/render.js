@@ -8,7 +8,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '8';
+const ASSET_V = '9';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -144,8 +144,12 @@ ${tel ? html`<a class="btn btn--call" href="${tel}">전화 ${row[5]}</a>` : ''}
 function whoLine(it, q) {
   const names = it.m.map((i) => modelName(q.models[i]));
   const link = it.e ? grEntity(it.e) : grQuestion(q.slug);
+  // 지난 4주(이번 주 포함) 동안 같은 질문에 패널 AI가 답한 수 가운데 이 병원을 부른 수. 이번 주에 부른 수와 같으면 앞선 3주에는 나오지 않은 이름이다
+  const w = q.w4 && typeof it.w === 'number'
+    ? html`
+<p class="w4">지난 4주 동안은 ${q.w4.asked}번 물어 <b>${it.w}번</b> 불렸${it.w <= it.m.length ? html`고, <span class="w4__new">앞선 3주에는 나오지 않은 이름</span>입니다` : '습니다'}.</p>` : '';
   return html`<p class="who">AI ${q.models.length}곳 중 <b>${names.length}곳</b>이 부름: ${names.join(' · ')}
- <a class="src" href="${link}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(q.week)}</span></p>`;
+ <a class="src" href="${link}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(q.week)}</span></p>${w}`;
 }
 
 export function floor(it, q, n) {
@@ -202,14 +206,15 @@ ${ctx.cover && ctx.cover.all ? html`<p class="cover">${ctx.cover.where}에 ${lea
 ${t.unsure ? html`<p class="fine">한의원·치과이거나 등록 의사 수가 0명인 곳처럼 등록 자료만으로 말할 수 없는 ${t.unsure}곳은 있다·없다를 판단하지 않았습니다.</p>` : ''}
 <p class="meta">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(q.week)}</span> · AI ${q.models.length}곳의 답 ${q.answers}편 · 등록 자료 ${monthLabel(ctx.regMonth)}</p>
 ${ctx.stale ? html`<p class="notice" role="status">이 질문은 ${weekLabel(q.week)} 측정분입니다. 새 주(${weekLabel(ctx.latest)}) 자료는 받는 중입니다.</p>` : ''}
+${f === 'all' && shown.length ? html`<div class="notice since" id="since" role="status" hidden></div>` : ''}
 <div class="chips" role="group" aria-label="걸러 보기">${chip('all', '전체', ones.length)}${chip('has', '전문의 등록', t.has)}${chip('zero', '등록 없음', t.zero)}</div>
-${shown.length ? html`<ol class="bldg" reversed>${shown.map((it, i) => floor(it, q, shown.length - i))}</ol>
+${shown.length ? html`<ol class="bldg" reversed${f === 'all' ? html` data-q="${q.slug}" data-week="${q.week}" data-title="${head}"` : ''}>${shown.map((it, i) => floor(it, q, shown.length - i))}</ol>
 <p class="fine">간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 ${leaf.word} 전문의 한 명, 꺼진 창 셋은 0명.</p>`
     : html`<div class="empty"><p class="empty__t">${ones.length ? '이 조건에 맞는 층이 없습니다.' : '이 주에는 AI가 부른 병원을 등록 자료에서 찾지 못했습니다.'}</p>
 <p>${ones.length ? html`<a href="${base}">전체 ${ones.length}곳 보기</a>` : html`<a href="/c/${q.leaf}">${leaf.label} 다른 지역 보기</a> · <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com에서 답 원문 보기</a>`}</p></div>`}
 ${f === 'all' ? unmatched(q, many, none, skip) : ''}
 ${ctx.nearby}
-${f === 'all' ? again(q.week) : ''}
+${f === 'all' ? again(q) : ''}
 ${howToRead(q.leaf)}
 `;
 }
@@ -305,12 +310,20 @@ export function nextWeek(week) {
   return d.toISOString().slice(0, 10);
 }
 
-/** 다시 볼 까닭: 답은 매주 다시 측정되고, 담아 둔 병원은 달라진 점을 표시한다 */
-export function again(week) {
-  const nx = nextWeek(week);
-  return html`<section class="again" aria-labelledby="again-h"><h2 class="h2" id="again-h">다음 주에 다시 볼 것</h2>
+/** 4주 창을 한 문장으로: 「지난 4주 동안 AI 6곳이 24번 답하면서 부른 이름은 85개, 이번 주에 부른 이름은 37개…」 */
+export function w4Line(w, models) {
+  return html`지난 4주 동안 AI ${models}곳이 이 질문에 <b>${w.asked}번</b> 답하면서 부른 병원 이름은 <b>${num(w.names)}개</b>입니다. 이번 주 답에 나온 이름은 <b>${num(w.now)}개</b>이고${w.fresh ? html`, 그 가운데 <b>${num(w.fresh)}개</b>는 앞선 3주에는 나오지 않은 이름입니다` : ', 모두 앞선 3주에도 나온 이름입니다'}. ${w.half ? html`답의 절반 이상에 나온 이름은 <b>${num(w.half)}개</b>입니다.` : '답의 절반 이상에 나온 이름은 하나도 없습니다.'}`;
+}
+
+/** 다시 볼 까닭: 답은 매주 다시 측정되고(4주 동안 얼마나 바뀌었는지 센 수를 적는다), 담아 둔 병원은 달라진 점을 표시한다 */
+export function again(q) {
+  const nx = nextWeek(q.week);
+  const w = q.w4;
+  return html`<section class="again" aria-labelledby="again-h"><h2 class="h2" id="again-h">${w ? '이 답은 매주 바뀝니다' : '다음 주에 다시 볼 것'}</h2>
+${w ? html`<p class="again__f">${w4Line(w, q.models.length)}</p>
+<p class="meta">4주 측정: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(w.from)}</span>부터 <span class="wk">${weekLabel(w.to)}</span>까지</p>` : ''}
 <p>AI의 답은 매주 다시 측정됩니다. ${nx ? html`이 쪽은 <b class="nb">${weekLabel(nx)}</b> 측정이 끝나면 새 답으로 바뀌고, 이번에 부른 병원이 빠지거나 새 병원이 들어옵니다.` : ''}</p>
-<p>마음에 둔 병원은 「담기」로 모아 두세요. <a href="/my">내 후보</a>에서 지난번 본 뒤 AI가 부르는 질문이 달라진 병원을 표시합니다.</p></section>`;
+<p>다음에 이 쪽을 다시 열면 지난번에 본 뒤 새로 불린 곳과 빠진 곳을 맨 위에 적습니다(이 기기에만 적어 둡니다). 마음에 둔 병원은 「담기」로 모아 두세요. <a href="/my">내 후보</a>에서 AI가 부르는 질문이 달라진 병원을 표시합니다.</p></section>`;
 }
 
 export function barLine(zero, one) {
@@ -330,6 +343,11 @@ export function homeBody(index, regions, ctx) {
 <button class="btn btn--go" type="submit">간판 보기</button>
 </form>
 <p class="alt">AI에게 이미 답을 받았다면 <a href="/check">받은 답을 붙여 넣어 간판으로 읽기</a></p>
+<section class="recent" id="recent" data-week="${index.week}" aria-labelledby="recent-h" hidden>
+<h2 class="h2" id="recent-h">지난번에 본 질문</h2>
+<ul class="rows" id="recent-l"></ul>
+<p class="fine">본 질문은 이 기기에만 적어 둡니다. 새 주 측정이 나오면 그 질문에서 새로 불린 곳과 빠진 곳을 알려 줍니다.</p>
+</section>
 ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <h2 class="h2" id="fact-h">이번 주에 센 것</h2>
 <p class="fact__big">「○○ 피부과 추천해 줘」에 AI가 부른 병원 <b>${num(d.uniq.one)}곳</b> 중 <b class="hl">${num(d.uniq.zero)}곳</b>은 등록 자료에 피부과 전문의가 없습니다.</p>
@@ -337,6 +355,7 @@ ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <ul class="models">${byModel.map(([n, p]) => html`<li><span class="models__n">${n}</span>${barLine(p, 100)}<b>${p}%</b></li>`)}</ul>
 <p class="fine">AI별로, 부른 병원 가운데 등록 자료에 피부과 전문의가 없는 곳의 비율. 병원의 좋고 나쁨이 아니라 답에 오른 곳의 등록 사실입니다.</p>
 ${ctx.ex ? html`<p class="fact__ex">AI가 부르지 않은 쪽도 셉니다. ${ctx.ex.where}에 ${ctx.ex.word} 전문의가 등록된 곳은 <b>${num(ctx.ex.all)}곳</b>인데, 「${ctx.ex.text}」에 AI가 부른 곳은 그중 <b class="hl">${num(ctx.ex.called)}곳</b>입니다. <a href="/q/${ctx.ex.slug}#near">부르지 않은 곳 보기</a></p>
+${ctx.ex.w4 ? html`<p class="fact__ex">AI의 답은 매주 바뀝니다. 같은 질문에 지난 4주 동안 ${ctx.ex.w4.asked}번 답하면서 부른 병원 이름은 <b>${num(ctx.ex.w4.names)}개</b>, 이번 주에 부른 이름은 <b class="hl">${num(ctx.ex.w4.now)}개</b>이고 ${ctx.ex.w4.half ? html`답의 절반 이상에 나온 이름은 ${num(ctx.ex.w4.half)}개입니다` : '답의 절반 이상에 나온 이름은 없습니다'}. <a href="/q/${ctx.ex.slug}#again-h">매주 바뀌는 답 보기</a></p>` : ''}
 <p class="meta">AI 답: <a href="${grQuestion(ctx.ex.slug)}" rel="noopener">GenRank.com 「${ctx.ex.text}」</a> <span class="wk">${weekLabel(ctx.ex.week)}</span></p>` : ''}
 </section>` : ''}
 <section aria-labelledby="leaf-h"><h2 class="h2" id="leaf-h">진료과 열한 가지</h2>
@@ -529,7 +548,7 @@ export function aboutBody(index, status) {
 <li>한의원·치과, 등록 의사 수가 0명인 곳, 간판에는 그 과목이 있는데 등록 전문의 수가 0인 곳은 있다·없다를 판단하지 않고 집계의 「없는 곳」에 넣지 않습니다.</li>
 <li>AI가 부른 횟수는 진료의 질·인기·판매 순위가 아닙니다.</li>
 <li>AI가 부른 이름을 다른 병원과 잘못 이었거나 등록 자료와 다른 곳이 있으면 <a href="${FIX}" rel="noopener">여기에 알려 주세요</a>. 확인해 고칩니다.</li>
-<li>위치는 거리 계산에만 쓰고 저장하지 않습니다. 내 후보는 이 기기에만 저장됩니다.</li>
+<li>위치는 거리 계산에만 쓰고 저장하지 않습니다. 내 후보와 본 질문(지난번 본 뒤 달라진 곳을 알리는 데 씀)은 이 기기에만 저장됩니다.</li>
 <li><a href="/check">받은 답 확인</a>에 붙여 넣은 글은 병원 이름을 찾는 데만 쓰고 저장하지 않습니다. 이름은 고른 시군구 안에서만 찾고, 「강남 피부과」처럼 이름인지 분명하지 않은 말은 등록 자료와 하나로 맞을 때만 셉니다.</li>
 </ul></section>
 <section><h2 class="h2">갱신</h2>

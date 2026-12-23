@@ -60,6 +60,40 @@ function contextLines(text, p) {
 }
 
 /**
+ * 응답의 cells_4w(이번 주를 포함한 지난 4주)에서 이번 주 패널 AI의 답만 센다.
+ * trials 는 그 AI가 이 질문에 답한 수, mentions 는 그 답들 가운데 그 이름을 부른 수다.
+ * @param {{from_week?: string, to_week?: string, cells?: Array<{entity_id: string, model_id: string, trials: number, mentions: number}>}} c4
+ * @param {string[]} panel 이번 주 패널 AI의 model_id
+ * @returns {{from: string, to: string, asked: number, trials: Map<string, number>, by: Map<string, Map<string, number>>} | null}
+ */
+export function window4(c4, panel) {
+  const cells = c4 && Array.isArray(c4.cells) ? c4.cells : [];
+  const on = new Set(panel);
+  const trials = new Map(); const by = new Map();
+  for (const c of cells) {
+    if (!on.has(c.model_id)) continue;
+    const t = Number(c.trials) || 0; const m = Number(c.mentions) || 0;
+    if (t > (trials.get(c.model_id) || 0)) trials.set(c.model_id, t);
+    if (m < 1) continue;
+    let e = by.get(c.entity_id);
+    if (!e) { e = new Map(); by.set(c.entity_id, e); }
+    e.set(c.model_id, (e.get(c.model_id) || 0) + m);
+  }
+  let asked = 0;
+  for (const t of trials.values()) asked += t;
+  return asked ? { from: c4.from_week || '', to: c4.to_week || '', asked, trials, by } : null;
+}
+
+/** 한 기관을 부른 답 수. 여러 이름으로 불렸으면 이름별 수를 더하되 AI 한 곳이 답한 수를 넘기지 않는다 */
+function mentions4(w, ids) {
+  const per = new Map();
+  for (const id of ids) { const e = w.by.get(id); if (e) for (const [m, k] of e) per.set(m, (per.get(m) || 0) + k); }
+  let n = 0;
+  for (const [m, k] of per) n += Math.min(k, w.trials.get(m) || 0);
+  return n;
+}
+
+/**
  * @param {object} result /questions/results 의 results[] 한 칸
  * @param {object} region /regions 의 지역
  * @param {string|null} parentSlug
@@ -97,10 +131,12 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
   const models = (result.models || []).map((m) => m.model_id);
   const order = MODEL_IDS.filter((m) => models.includes(m)).concat(models.filter((m) => !MODEL_IDS.includes(m)));
   const items = new Map();
+  const nowBy = new Map();                         // 이번 주 답에서 이름(entity id)마다 그 이름을 부른 답 수
   let answers = 0; let said = 0; let measured = '';
   for (const a of result.responses || []) {
     if (a.status !== 'ok') continue;
     answers++;
+    for (const id of new Set((a.entities || []).map((e) => e.id).filter(Boolean))) nowBy.set(id, (nowBy.get(id) || 0) + 1);
     const text = a.response_text || '';
     if (text.includes('전문의')) said++;
     if (a.measured_at && a.measured_at > measured) measured = a.measured_at;
@@ -117,12 +153,13 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
           const m2 = matchName(e.name, await widen(), { words, context: ctx, strict: true, needPlace: true, places, dups });
           if (m2.status === 'one' && (m2.own || reachable(byId.get(m2.id)))) { m = m2; out = 1; }
         }
-        it = { n: e.name, e: e.slug || null, m: [], r: 99, st: m.status };
+        it = { n: e.name, e: e.slug || null, m: [], r: 99, st: m.status, x: [] };
         if (m.status === 'one') { it.id = m.id; it.lv = m.lv; if (m.renamed) it.rn = 1; if (out) it.out = 1; }
         if (m.status === 'many') it.ids = m.ids;
         items.set(e.name, it);
       }
       if (!it.m.includes(mi)) it.m.push(mi);
+      if (e.id && !it.x.includes(e.id)) it.x.push(e.id);
       if (typeof e.rank === 'number' && e.rank < it.r) it.r = e.rank;
     }
   }
@@ -132,6 +169,7 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
     if (it.st === 'one' && merged.has(it.id)) {
       const o = merged.get(it.id);
       for (const x of it.m) if (!o.m.includes(x)) o.m.push(x);
+      for (const x of it.x) if (!o.x.includes(x)) o.x.push(x);
       o.r = Math.min(o.r, it.r);
       (o.aka || (o.aka = [])).push(it.n);
       if (it.rn) o.rn = 1;
@@ -144,6 +182,18 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
   list.sort((x, y) => y.m.length - x.m.length || x.r - y.r || x.n.localeCompare(y.n, 'ko'));
   // AI 답 안의 나열 순서는 정렬에만 쓰고 저장하지 않는다(순위처럼 읽히지 않게, 지수를 필요한 만큼만 싣게)
   for (const it of list) delete it.r;
+  // 지난 4주(이번 주 포함): 이 질문에 패널 AI가 답한 수와, 그 답들이 이 병원을 부른 수. 4주 동안 불린 이름 수도 함께 적는다
+  const w = window4(result.cells_4w, models);
+  let w4 = null;
+  if (w) {
+    for (const it of list) it.w = Math.max(mentions4(w, it.x), it.m.length);
+    let half = 0; let fresh = 0;
+    for (const e of w.by.values()) { let k = 0; for (const v of e.values()) k += v; if (k * 2 >= w.asked) half++; }
+    for (const [id, k] of nowBy) { let all = 0; for (const v of (w.by.get(id) || new Map()).values()) all += v; if (all <= k) fresh++; }
+    // names: 4주 동안 한 번이라도 불린 이름, now: 이번 주에 불린 이름, fresh: 그중 지난 3주에는 없던 이름, half: 답의 절반 이상에 나온 이름
+    w4 = { from: w.from, to: w.to, asked: w.asked, names: w.by.size, now: nowBy.size, fresh, half };
+  }
+  for (const it of list) delete it.x;
   const hosp = {};
   for (const it of list) {
     const ids = it.st === 'one' ? [it.id] : it.st === 'many' ? it.ids : [];
@@ -151,7 +201,7 @@ export async function buildQuestion(result, region, parentSlug, regIndex, loadSh
   }
   return {
     slug, leaf: leafKey, region: region.slug, sido: region.level === 'sido' ? region.slug : parentSlug, text: result.question.text, week: result.week_start, measured,
-    models: order, answers, said, items: list, hosp,
+    models: order, answers, said, items: list, hosp, ...(w4 ? { w4 } : {}),
   };
 }
 

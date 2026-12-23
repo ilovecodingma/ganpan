@@ -1,4 +1,4 @@
-// 간판의 작은 글씨 — 화면에서 바로 이어 하는 일: 물을 말 복사, 후보 담기, 내 위치에서 가까운 전문의 의원.
+// 간판의 작은 글씨 — 화면에서 바로 이어 하는 일: 물을 말 복사, 후보 담기, 내 위치에서 가까운 전문의 의원, 지난번 본 뒤 달라진 곳.
 // 내용은 서버가 그린 HTML 에 이미 있고, 이 파일이 없어도 읽고 전화·지도 연결은 된다.
 (function () {
   'use strict';
@@ -90,8 +90,60 @@
     }, { timeout: 8000, maximumAge: 300000 });
   });
 
-  // 내 후보
   function weekLabel(d) { var p = String(d).split('-'); return p.length === 3 ? Number(p[0]) + '년 ' + Number(p[1]) + '월 ' + Number(p[2]) + '일 주' : String(d); }
+
+  // 지난번 본 뒤 달라진 곳: 질문 쪽을 볼 때 그 주에 불린 병원을 이 기기에만 적어 두고, 새 주 측정을 보면 새로 불린 곳과 빠진 곳을 알린다
+  var SEEN = 'ganpan.seen.v1';
+  function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN) || '{}') || {}; } catch (e) { return {}; } }
+  function storeSeen(v) {
+    var keys = Object.keys(v).sort(function (a, b) { return (v[b].at || 0) - (v[a].at || 0); });
+    keys.slice(12).forEach(function (k) { delete v[k]; });          // 질문 12개까지만 적어 둔다
+    try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* 저장이 막힌 브라우저에서는 알림만 없다 */ }
+  }
+  var bldg = document.querySelector('.bldg[data-q]');
+  if (bldg) {
+    var seen = loadSeen(); var slug = bldg.getAttribute('data-q'); var week = bldg.getAttribute('data-week');
+    var now = {};
+    Array.prototype.forEach.call(bldg.querySelectorAll('[data-save]'), function (b) { now[b.getAttribute('data-save')] = b.getAttribute('data-name'); });
+    var prev = seen[slug]; var box = document.getElementById('since');
+    if (prev && prev.w && prev.w < week && box) {
+      var added = Object.keys(now).filter(function (id) { return !prev.ids[id]; });
+      var gone = Object.keys(prev.ids).filter(function (id) { return !now[id]; });
+      var p = el('p', '', '지난번에 이 쪽을 본 것은 ' + weekLabel(prev.w) + ' 측정이었습니다. ');
+      if (!added.length && !gone.length) p.appendChild(document.createTextNode('그 뒤 새 측정이 나왔지만 AI가 부른 곳은 같습니다.'));
+      else {
+        p.appendChild(document.createTextNode('그 뒤 새로 불린 곳 ')); p.appendChild(el('b', '', added.length + '곳'));
+        p.appendChild(document.createTextNode(', 빠진 곳 ')); p.appendChild(el('b', '', gone.length + '곳')); p.appendChild(document.createTextNode('.'));
+      }
+      box.appendChild(p);
+      if (gone.length) box.appendChild(el('p', '', '빠진 곳: ' + gone.slice(0, 8).map(function (id) { return prev.ids[id]; }).join(', ') + (gone.length > 8 ? ' 외 ' + (gone.length - 8) + '곳' : '')));
+      added.forEach(function (id) {
+        var li = document.getElementById('h-' + id); var who = li && li.querySelector('.who');
+        if (who) li.insertBefore(el('p', 'floor__new', '지난번 본 뒤 새로 불림'), who);
+      });
+      box.hidden = false;
+    }
+    // 같은 주를 다시 보면 본 때만 고치고, 새 주를 보면 그 주의 목록으로 바꿔 적는다
+    seen[slug] = { w: week, t: bldg.getAttribute('data-title') || '', ids: now, at: Date.now() };
+    storeSeen(seen);
+  }
+  // 첫 화면: 지난번에 본 질문. 그 뒤 새 주 측정이 나왔으면 그렇다고 적는다
+  var recent = document.getElementById('recent');
+  if (recent) {
+    var all = loadSeen(); var cur = recent.getAttribute('data-week') || '';
+    var list = Object.keys(all).sort(function (a, b) { return (all[b].at || 0) - (all[a].at || 0); }).slice(0, 4);
+    list.forEach(function (k) {
+      var s = all[k]; if (!s || !s.w || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(k)) return;
+      var li = el('li'); var a = el('a', 'rows__a'); a.href = '/q/' + k;
+      a.appendChild(el('span', 'rows__n', s.t || k));
+      var v = el('span', 'rows__v', weekLabel(s.w) + ' 측정을 봄');
+      if (cur && s.w < cur) { v.appendChild(document.createTextNode(' · ')); v.appendChild(el('b', '', '새 측정이 나왔습니다')); }
+      a.appendChild(v); li.appendChild(a); document.getElementById('recent-l').appendChild(li);
+    });
+    if (document.getElementById('recent-l').children.length) recent.hidden = false;
+  }
+
+  // 내 후보
   var my = document.querySelector('[data-my]');
   function renderMy() {
     var all = load(); var ids = Object.keys(all);

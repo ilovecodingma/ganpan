@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuestion, tally, aggregate, uniqueCounts, pairsAndMentions, placesOf, specialists, signHasSubject, judge } from '../src/snapshot.js';
+import { buildQuestion, tally, aggregate, uniqueCounts, pairsAndMentions, placesOf, specialists, signHasSubject, judge, window4 } from '../src/snapshot.js';
 import { MODEL_IDS } from '../src/subjects.js';
 import { REG_INDEX, REGIONS, loadShard, result, row } from './helpers.mjs';
 
@@ -90,4 +90,29 @@ test('질문 기록에서 병원별 언급을 뽑는다', async () => {
   assert.deepEqual(pm.pairs, [['aaaaaaaaaa02', 0]]);
   assert.deepEqual(pm.mentions[0].m, ['services-health-dermatology--seoul-gangnam', '다솜의원', [2]]);
   assert.equal(q.items[0].r, undefined);       // 답 안의 나열 순서는 저장하지 않는다
+});
+
+test('지난 4주 칸(cells_4w): 패널 AI의 답만 세고, 한 기관의 여러 이름은 더하되 AI 한 곳이 답한 수를 넘기지 않는다', async () => {
+  const panel = ['a', 'b'];
+  const w = window4({ from_week: '2026-11-29', to_week: '2026-12-20', cells: [
+    { entity_id: 'x', model_id: 'a', trials: 4, mentions: 3 }, { entity_id: 'x', model_id: 'b', trials: 3, mentions: 0 },
+    { entity_id: 'y', model_id: 'a', trials: 4, mentions: 0 }, { entity_id: 'y', model_id: 'b', trials: 3, mentions: 1 },
+    { entity_id: 'z', model_id: 'c', trials: 1, mentions: 1 },                    // 패널 밖
+  ] }, panel);
+  assert.equal(w.asked, 7); assert.equal(w.by.size, 2); assert.ok(!w.by.has('z'));
+  assert.equal(window4(null, panel), null); assert.equal(window4({ cells: [] }, panel), null);
+
+  // 「다솜피부과」와 「다솜의원」은 같은 기관으로 묶인다. 한 AI가 4번 답했는데 두 이름을 합쳐 5번이면 4번으로 센다
+  const res = result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20',
+    { 0: ['다솜피부과', '다솜의원'], 1: ['가람피부과의원'] }, '강남 피부과 추천해 줘', { 다솜피부과: [3], 다솜의원: [3], 가람피부과의원: [0, 0, 2] });
+  const q = await buildQuestion(res, gangnam, 'seoul', REG_INDEX, loadShard, places.seoul, new Set());
+  const by = Object.fromEntries(q.items.map((it) => [it.n, it]));
+  const dasom = q.items.find((it) => it.id === 'aaaaaaaaaa02');
+  assert.equal(dasom.w, 4);                                 // (3+1) + (3+1) = 8 이지만 그 AI가 답한 수는 4
+  assert.equal(by['가람피부과의원'].w, 3);                    // 이번 주 1 + 다른 AI가 지난 3주에 2
+  assert.deepEqual(q.w4, { from: '2026-11-29', to: '2026-12-20', asked: 24, names: 3, now: 3, fresh: 0, half: 0 });
+  assert.ok(q.items.every((it) => it.x === undefined));     // 이름 번호는 계산에만 쓰고 저장하지 않는다
+  // 4주 칸이 없는 응답은 예전 모양 그대로다
+  const q0 = await buildQuestion(result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20', { 0: ['가람피부과의원'] }), gangnam, 'seoul', REG_INDEX, loadShard, places.seoul, new Set());
+  assert.equal(q0.w4, undefined); assert.equal(q0.items[0].w, undefined);
 });
