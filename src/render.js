@@ -9,7 +9,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '12';
+const ASSET_V = '13';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -283,26 +283,36 @@ export function hash32(text) {
   return h;
 }
 
-/** 맞혀 보기에 낼 병원: 등록 자료만으로 말할 수 있는 곳 가운데 전문의가 등록된 곳과 없는 곳을 반씩(모자라면 있는 대로) */
-export function quizPicks(q, n = 6) {
+/** 맞혀 보기에 낼 수 있는 병원: 등록 자료와 하나로 맞았고, 그 과 전문의가 있다·없다를 등록 자료만으로 말할 수 있는 곳.
+ *  질문과 측정 주로 정해지는 순서로 늘어놓는다 */
+export function quizPool(q) {
   const key = (it) => hash32(`${q.week}|${q.slug}|${it.id}`);
-  const pool = q.items.filter((it) => it.st === 'one').map((it) => ({ it, v: judge(q.hosp[it.id], q.leaf).v, k: key(it) })).filter((x) => x.v === 0 || x.v === 1).sort((a, b) => a.k - b.k || (a.it.id < b.it.id ? -1 : 1));
-  const has = pool.filter((x) => x.v === 1); const zero = pool.filter((x) => x.v === 0);
+  const order = (x, y) => x.k - y.k || (x.it.id < y.it.id ? -1 : 1);
+  const pool = q.items.filter((it) => it.st === 'one').map((it) => ({ it, v: judge(q.hosp[it.id], q.leaf).v, k: key(it) })).filter((x) => x.v === 0 || x.v === 1).sort(order);
+  return { has: pool.filter((x) => x.v === 1), zero: pool.filter((x) => x.v === 0), order };
+}
+
+/** 맞혀 보기에 낼 병원: 전문의가 등록된 곳과 없는 곳을 되도록 반씩, 한쪽이 모자라면 다른 쪽으로 채운다 */
+export function quizPicks(q, n = 6) {
+  const { has, zero, order } = quizPool(q);
   const a = has.slice(0, Math.max(Math.floor(n / 2), n - zero.length));
   const b = zero.slice(0, n - a.length);
-  return [...a, ...b].sort((x, y) => x.k - y.k || (x.it.id < y.it.id ? -1 : 1)).map((x) => x.it);
+  return [...a, ...b].sort(order).map((x) => x.it);
 }
 
 export function quizBody(q, ctx) {
   const leaf = LEAVES[q.leaf];
   const w = leaf.word;
   const head = regionTitle(q, ctx.region);
-  const picks = quizPicks(q);
+  const pool = quizPool(q);
+  // 있는 곳과 없는 곳이 함께 있어야 맞혀 볼 것이 있다
+  const picks = pool.has.length && pool.zero.length ? quizPicks(q) : [];
+  const judged = pool.has.length + pool.zero.length;
   const share = `AI가 추천한 「${head}」 ${picks.length}곳을 이름만 보고 ${w} 전문의가 등록된 곳인지 맞혀 봤습니다: ${picks.length}곳 중 {n}곳 맞힘. ${ctx.origin}/quiz/${q.slug}`;
   return html`
 <nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › <a href="/c/${q.leaf}">${leaf.label}</a> › <a href="/q/${q.slug}">${head}</a> › 맞혀 보기</nav>
 <h1 class="h1">${head}, <span class="nb">이름만 보고 맞혀 보기</span></h1>
-${picks.length >= 2 ? html`<p class="lead">AI에게 「${q.text}」라고 물었더니 이런 이름을 불렀습니다. 등록 자료에 <b>${w} 전문의가 있는 곳</b>일까요? 이름만 보고 골라 보세요.</p>
+${picks.length ? html`<p class="lead">AI에게 「${q.text}」라고 물었더니 이런 이름을 불렀습니다. 등록 자료에 <b>${w} 전문의가 있는 곳</b>일까요? 이름만 보고 골라 보세요.</p>
 <p class="meta">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(q.week)}</span> · 등록 자료 ${monthLabel(ctx.regMonth)}</p>
 <ol class="quiz" id="quiz" data-share="${share}">${picks.map((it, i) => {
     const row = q.hosp[it.id]; const f = factsOf(row, q.leaf);
@@ -321,9 +331,9 @@ ${windows(f.sp, w)}
 <p>전문의가 연 의원만 이름에 과목을 넣어 「○○${w.split('·')[0]}의원」이라고 쓸 수 있습니다. 과목이 없는 「○○의원」은 간판의 작은 글씨 「진료과목」을 보세요.</p>
 <p class="quiz__go"><button class="btn" type="button" data-copy="" id="quizShare">결과 복사</button><a class="btn btn--call" href="/q/${q.slug}">${head} 간판 모두 보기</a></p>
 </div>
-<p class="fine">맞히기에 낸 곳은 AI가 부른 병원 가운데 등록 자료와 하나로 맞은 곳이고, 전문의가 등록된 곳과 없는 곳을 반씩 골랐습니다(같은 주에는 같은 문제). 전문의가 아니어도 그 과목을 진료할 수 있고, 병원의 좋고 나쁨을 말하는 것이 아닙니다.</p>
+<p class="fine">맞히기에 낸 곳은 AI가 부른 병원 가운데 등록 자료와 하나로 맞은 곳이고, 전문의가 등록된 곳과 없는 곳을 되도록 반씩 골랐습니다(한쪽이 모자라면 다른 쪽으로 채웁니다. 같은 주에는 같은 문제). 전문의가 아니어도 그 과목을 진료할 수 있고, 병원의 좋고 나쁨을 말하는 것이 아닙니다.</p>
 <p class="alt"><a href="/q/${q.slug}">맞히지 않고 ${head} 간판 모두 보기</a></p>`
-    : html`<div class="empty"><p class="empty__t">이 질문은 맞혀 볼 만큼 병원이 없습니다.</p><p><a href="/q/${q.slug}">${head} 간판 보기</a> · <a href="/quiz">다른 질문으로 맞혀 보기</a></p></div>`}
+    : html`<div class="empty"><p class="empty__t">${judged >= 2 ? `AI가 이 질문에 부른 병원 가운데 등록 자료로 가릴 수 있는 ${judged}곳은 모두 ${w} 전문의${pool.has.length ? '가 등록된 곳' : ' 등록이 없는 곳'}입니다. 가를 것이 없어 문제를 내지 않습니다.` : '이 질문은 맞혀 볼 만큼 병원이 없습니다.'}</p><p><a href="/q/${q.slug}">${head} 간판 보기</a> · <a href="/quiz">다른 질문으로 맞혀 보기</a></p><p class="fine">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> ${weekLabel(q.week)} · 등록 자료 ${monthLabel(ctx.regMonth)}</p></div>`}
 ${howToRead(q.leaf, ctx.nm || null)}`;
 }
 

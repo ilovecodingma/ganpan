@@ -37,7 +37,8 @@
       b.setAttribute('aria-pressed', 'true');
       Array.prototype.forEach.call(li.querySelectorAll('[data-g]'), function (x) { x.disabled = true; });
       var r = li.querySelector('.quiz__r'); r.hidden = false; r.textContent = right ? '맞혔습니다.' : '아닙니다.';
-      li.querySelector('details').open = true;
+      var det = li.querySelector('details'); det.open = true;
+      try { det.querySelector('summary').focus({ preventScroll: true }); } catch (e) { /* 초점을 못 옮겨도 답은 펼쳐져 있다 */ }
       qDone++; if (right) qOk++;
       if (qDone < qTotal) return;
       var box = document.getElementById('quizScore'); if (!box) return;

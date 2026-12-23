@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { html, esc, weekLabel, monthLabel, pct } from '../src/html.js';
-import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity, quizPicks, hash32 } from '../src/render.js';
+import { sign, windows, factsOf, askLine, floor, questionBody, errorBody, grEntity, quizPicks, quizBody, hash32 } from '../src/render.js';
 import { fetchUpstream, UpstreamError } from '../src/upstream.js';
 import { row } from './helpers.mjs';
 
@@ -96,5 +96,15 @@ test('맞혀 보기에 낼 병원: 등록 자료만으로 말할 수 있는 곳�
   assert.deepEqual(count(null, quizPicks(mk(1, 10))), [6, 1]);
   assert.deepEqual(count(null, quizPicks(mk(2, 1))), [3, 2]);
   assert.deepEqual(quizPicks(mk(0, 0)), []);
+  // 화면: 있는 곳과 없는 곳이 함께 있어야 문제를 낸다. 한쪽뿐이면 그 사실을 적고 문제를 내지 않는다
+  const body = (q) => String(quizBody({ ...q, text: '가상 피부과 추천해 줘' }, { region: { name: '가상구' }, regMonth: '2026-09', origin: 'https://ganpan.example' }));
+  const mixed = body(mk(4, 1));
+  assert.equal((mixed.match(/<li class="quiz__q"/g) || []).length, 5); assert.equal((mixed.match(/<li class="quiz__q" data-a="0"/g) || []).length, 1);
+  assert.match(mixed, /되도록 반씩 골랐습니다\(한쪽이 모자라면 다른 쪽으로 채웁니다\./);
+  const allHas = body(mk(7, 0));
+  assert.ok(!allHas.includes('quiz__q')); assert.match(allHas, /가릴 수 있는 7곳은 모두 피부과 전문의가 등록된 곳입니다\. 가를 것이 없어 문제를 내지 않습니다\./);
+  const allZero = body(mk(0, 3));
+  assert.ok(!allZero.includes('quiz__q')); assert.match(allZero, /가릴 수 있는 3곳은 모두 피부과 전문의 등록이 없는 곳입니다\./);
+  assert.match(body(mk(1, 0)), /이 질문은 맞혀 볼 만큼 병원이 없습니다\./); assert.match(body(mk(0, 0)), /이 질문은 맞혀 볼 만큼 병원이 없습니다\./);
   assert.equal(hash32('abc'), 0x1a47e90b);                          // FNV-1a 32비트
 });
