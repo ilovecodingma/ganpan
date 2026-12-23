@@ -6,7 +6,7 @@ import { LEAVES, MODEL_IDS } from './subjects.js';
 
 export const RUNS_EVERY_MS = 6 * 3600 * 1000;      // 새 주가 나왔는지는 하루 4번만 묻는다
 export const RECHECK_MS = 20 * 3600 * 1000;        // 아직 새 주가 안 나온 질문은 20시간 뒤에 다시
-export const BATCH = 25;                           // 한 걸음에 받는 질문 수(API 상한 50). 등록 자료와 맞추는 계산이 한 번에 몰리지 않게 절반만
+export const BATCH = 12;                           // 한 걸음에 받는 질문 수(API 상한 50). 등록 자료와 맞추는 계산이 한 걸음에 몰리지 않게 조금씩
 
 /** 지금 받아도 되는 질문 수. 하루치의 20%, 한 달치의 10%는 남겨 둔다. 남은 양을 모르면 조금만. */
 export function allowance(quota, cap = 150) {
@@ -50,6 +50,7 @@ export async function runStep(store, deps) {
   if (!deps.env.GENRANK_API_KEY) { store.setMeta('state', { state: 'no-key', at: now }); return { state: 'no-key' }; }
   const retryAt = store.meta('retryAt') || 0;
   if (now < retryAt && !deps.force) return { state: 'waiting', until: retryAt };
+  store.setMeta('startedAt', now);                 // 걸음이 서버 한도로 끊기면 state 가 안 바뀌므로, 시작한 때를 따로 적어 둔다
   let quota = store.meta('quota') || null;
   let latest = store.meta('latestWeek') || '';
   try {

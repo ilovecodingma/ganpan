@@ -4,6 +4,13 @@ import { LEAVES, resolveRegion } from './subjects.js';
 
 const memo = new Map();   // 작은 정적 파일만 기억(인덱스·지역 목록)
 const MEMO_MS = 5 * 60 * 1000;
+// 큰 등록 자료 조각은 방금 쓴 몇 개만 들고 있는다(같은 시군구를 잇달아 찾을 때 다시 풀지 않게). 달마다 바뀌는 자료라 배포 전에는 변하지 않는다.
+const recent = new Map(); const RECENT_MAX = 4;
+function keep(path, v) {
+  recent.delete(path); recent.set(path, v);
+  if (recent.size > RECENT_MAX) recent.delete(recent.keys().next().value);
+  return v;
+}
 
 export class Data {
   /** @param {{ASSETS: {fetch: Function}, STORE?: any}} env */
@@ -24,6 +31,12 @@ export class Data {
     const v = await this.asset(path);
     if (v) memo.set(path, { t: Date.now(), v });
     return v;
+  }
+  /** 등록 자료처럼 크고 배포 사이에 바뀌지 않는 파일 */
+  async big(path) {
+    if (recent.has(path)) return keep(path, recent.get(path));
+    const v = await this.asset(path);
+    return v ? keep(path, v) : v;
   }
   store() {
     const ns = this.env.STORE;
@@ -94,7 +107,7 @@ export class Data {
   async near(leafKey, sido) {
     const out = new Map();
     for (const k of LEAVES[leafKey].subj) {
-      const rows = (await this.asset(`near/${k}/${sido}.json`)) || [];
+      const rows = (await this.big(`near/${k}/${sido}.json`)) || [];
       for (const r of rows) {
         const o = out.get(r[0]);
         if (o) o[5] += r[5]; else out.set(r[0], [...r]);
@@ -106,7 +119,7 @@ export class Data {
     const idx = await this.regIndex();
     return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
   }
-  async regShard(sido, i) { return this.asset(`reg/${sido}/${i}.json`); }
+  async regShard(sido, i) { return this.big(`reg/${sido}/${i}.json`); }
 }
 
 export function withTimeout(p, ms) {

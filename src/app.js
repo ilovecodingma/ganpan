@@ -55,7 +55,9 @@ async function route(request, url, env, origin, ctx) {
   if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 
   const data = new Data(env);
-  if (path === '/sitemap.xml') return sitemap(data, origin);
+  if (path === '/sitemap.xml') return sitemapIndex(data, origin);
+  const sm = /^\/sitemap-(main|h-[0-9a-f])\.xml$/.exec(path);
+  if (sm) return sitemapPart(data, origin, sm[1]);
   if (path === '/') return home(data, origin);
   if (path === '/go') return go(data, url, origin);
   if (path === '/find') return find(data, url, origin);
@@ -267,6 +269,10 @@ async function status(data) {
       const words = { current: '최신 주까지 받음', fetched: `받는 중(남은 질문 ${state.left ?? 0}개)`, 'no-budget': `하루 한도를 남기려고 쉬는 중(남은 질문 ${state.left ?? 0}개)`, 'no-key': '서버에 API 키가 없음', waiting: '다시 시도할 때를 기다리는 중', error: `지난 시도 실패(${state.error || ''})` };
       out.refresh = words[state.state] || '아직 돌지 않음';
       out.latestWeek = s.latestWeek || null; out.refreshed = s.fresh; out.checkedAt = s.runsCheckedAt ? new Date(s.runsCheckedAt).toISOString() : null;
+      // 걸음을 시작했는데 5분 넘게 끝난 기록이 없으면 서버 한도(CPU·메모리)로 끊긴 것이다
+      const iso = (t) => (t ? new Date(t).toISOString() : null);
+      out.lastStartedAt = iso(s.startedAt); out.lastFinishedAt = iso(state.at);
+      if (s.startedAt && s.startedAt - (state.at || 0) > 0 && Date.now() - s.startedAt > 5 * 60 * 1000) out.refresh = '갱신 걸음이 끝나지 못하고 끊김(서버 한도). 스냅샷을 밖에서 다시 만들어 배포해야 함';
     } catch {
       out.refresh = '갱신 저장소에 닿지 못함';
     }
@@ -281,16 +287,31 @@ async function adminRefresh(request, env) {
   return json(await env.STORE.get(env.STORE.idFromName('main')).tick(true));
 }
 
-async function sitemap(data, origin) {
-  const [index, regions, ids] = await Promise.all([data.index(), data.regions(), data.small('snap/ids.json')]);
+/* sitemap 은 나눠서 낸다: /sitemap.xml 이 목록이고, 쪽 묶음(/sitemap-main.xml)과 병원 쪽 열여섯 묶음(/sitemap-h-0.xml … f.xml).
+   한 번에 9천 줄을 만들지 않아 요청 하나의 계산이 가볍다. */
+const HEX = '0123456789abcdef'.split('');
+const XML_HEADERS = { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' };
+async function sitemapIndex(data, origin) {
+  const index = await data.index();
+  const names = ['main', ...HEX.map((x) => 'h-' + x)];
+  const body = names.map((n) => `<sitemap><loc>${origin}/sitemap-${n}.xml</loc><lastmod>${index.week}</lastmod></sitemap>`).join('\n');
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`, { headers: XML_HEADERS });
+}
+async function sitemapPart(data, origin, name) {
+  const index = await data.index();
   const day = index.week;
   const u = (p, d) => `<url><loc>${origin}${p}</loc><lastmod>${d}</lastmod></url>`;
-  const parts = [u('/', day), u('/about', day), u('/find', day)];
-  for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
-  for (const r of regions) parts.push(u(`/r/${r.slug}`, day));
-  for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));
-  for (const id of ids || []) parts.push(u(`/h/${id}`, day));
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${parts.join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+  const parts = [];
+  if (name === 'main') {
+    parts.push(u('/', day), u('/about', day), u('/find', day));
+    for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
+    for (const r of await data.regions()) parts.push(u(`/r/${r.slug}`, day));
+    for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));
+  } else {
+    const head = name.slice(2);
+    for (const id of (await data.small('snap/ids.json')) || []) if (id[0] === head) parts.push(u(`/h/${id}`, day));
+  }
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${parts.join('\n')}\n</urlset>\n`, { headers: XML_HEADERS });
 }
 
 function crumbs(origin, items) {

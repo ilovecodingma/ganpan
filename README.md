@@ -61,7 +61,7 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 | `/find` | 시군구·진료과·이름으로 등록 자료에서 찾기 | `findBody` |
 | `/my` | 담아 둔 후보(이 기기에만 저장) | `myBody`, `public/static/app.js` |
 | `/about` | 자료와 방법, 지금 자료 상태 | `aboutBody` |
-| `/sitemap.xml`, `/robots.txt` | 위의 모든 쪽 주소(질문 646, 병원 8,341, 지역 81, 진료과 11). robots 는 막는 것이 없다 | `src/app.js` |
+| `/sitemap.xml`, `/robots.txt` | 위의 모든 쪽 주소(질문 646, 병원 8,341, 지역 81, 진료과 11). sitemap 은 목록 하나와 묶음 17개(`/sitemap-main.xml`, `/sitemap-h-0.xml`…`f.xml`)로 나눠 낸다. robots 는 막는 것이 없다 | `src/app.js` |
 
 - 쪽마다 제목·설명·canonical·`og:image`(1200×630)가 다르다: `src/render.js` `page()`, 그림은 `scripts/og.py` 가 쪽마다 만들어 `public/og/` 에 둔다(739장).
 - 진료과·지역·질문·병원 주소 규칙은 GenRank.com 의 slug 를 그대로 쓴다. `/q/services-health-dermatology--seoul-gangnam` ↔ `genrank.com/ko-kr/q/services-health-dermatology--seoul-gangnam`.
@@ -79,15 +79,16 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 | 경로 | 쓰는 곳 | 호출 수 |
 |---|---|---|
 | `GET /regions?language=ko` | 지역 84곳과 지역마다 측정하는 진료과 목록 | 스냅샷을 만들 때 1번 |
-| `GET /questions/results?slugs=…&language=ko` | 질문 결과(AI별 답, 답에 나온 병원 이름). 지역 질문은 `{진료과}--{지역}` slug 로 묶어 읽는다 | 스냅샷 646문항 = 13번(50개씩). 주간 갱신 때 25개씩 |
+| `GET /questions/results?slugs=…&language=ko` | 질문 결과(AI별 답, 답에 나온 병원 이름). 지역 질문은 `{진료과}--{지역}` slug 로 묶어 읽는다 | 스냅샷 646문항 = 13번(50개씩). 주간 갱신 때 12개씩 54번 |
 | `GET /runs?language=ko&scope=regional&weeks=3` | 새 주 측정이 끝났는지 | 6시간에 1번 이하 |
 
 - **키**: 서버 비밀값 `GENRANK_API_KEY` 로만 둔다(`wrangler secret put`, 로컬은 `.dev.vars`). `src/upstream.js` 가 `Authorization` 머리말에만 싣고, 오류문·로그·화면·저장소 어디에도 싣지 않는다(`test/render.test.mjs`, `test/site.test.mjs` 가 확인).
 - **저장**: 받은 응답에서 병원 이름과 부른 AI만 뽑아 저장해 두고 쓴다. 처음 값은 Worker 에 함께 올라가는 정적 스냅샷(`public/data/snap`), 그 뒤는 SQLite Durable Object(`src/store.js`, `src/sqlstore.js`).
-- **갱신**: 한 시간에 한 번(cron) 깨어나 `/runs` 로 새 주가 `completed` 인지 보고, 새 주가 나왔으면 저장해 둔 질문을 오래된 것부터 다시 읽어 등록 자료와 다시 맞춘다(`src/refresh.js`). 20초에 한 묶음씩 받는다.
+- **갱신**: 한 시간에 한 번(cron) 깨어나 `/runs` 로 새 주가 `completed` 인지 보고, 새 주가 나왔으면 저장해 둔 질문을 오래된 것부터 다시 읽어 등록 자료와 다시 맞춘다(`src/refresh.js`). 20초에 한 묶음(12문항)씩 받아 18분쯤이면 한 주를 다 받는다. 저장한 응답을 다시 내주는 로컬 서버(`scripts/replay.mjs`)로 646문항 전체가 새 주로 바뀌는 것을 wrangler dev 에서 확인했다.
 - **한도**: 하루치의 20%, 한 달치의 10%는 남긴다(`allowance`). 응답 머리말의 남은 양을 보고 정하므로 일요일처럼 한도가 줄어드는 날에는 조금만 받고 다음 날 잇는다. 429 를 받으면 `Retry-After` 만큼 쉰다. 한 주를 다 받는 데 646문항 + `/runs` 몇 번이 든다.
 - **받는 동안**: 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」, 묶음 쪽에는 두 주가 섞였다는 알림을 띄운다. 지금 상태는 `/api/status` 와 `/about` 에 나온다.
 - 공모전 뒤 한도(하루 100·한 달 1,000)에서는 한 주 전체를 매주 다시 읽지 못한다. 오래된 질문부터 받고, 쪽마다 자기 측정 주를 그대로 적는다.
+- **서버 한도와 둘째 길**: 쪽 하나를 그리는 계산은 개발 PC 에서 잰 값으로 1~4ms 다. Cloudflare 무료 요금제의 요청당 CPU 10ms 에 맞추려고 등록 자료 조각은 방금 쓴 몇 개만 기억하고 sitemap 은 나눠서 낸다. 갱신 한 걸음은 등록 자료와 이름을 맞추느라 수 초가 들어 Durable Object 의 CPU 한도(문서 기준 30초)에 기댄다. 걸음이 한도로 끊기면 `/api/status` 의 `refresh` 가 「갱신 걸음이 끝나지 못하고 끊김」으로 바뀌고, 그때는 밖에서 `npm run snapshot -- --live --save ../cache && npm run og && npm run deploy` 로 같은 일을 한다. 어느 쪽이든 화면에는 실제 측정 주가 적힌다.
 
 ## 엮은 자료
 

@@ -129,9 +129,12 @@ test('실제 스냅샷 — 가까운 전문의 의원: 위치에 따라 순서�
 test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있다', { skip }, async () => {
   const robots = (await get('/robots.txt')).text;
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);
-  const sm = (await get('/sitemap.xml')).text;
-  const locs = sm.match(/<loc>/g).length;
-  assert.equal(locs, 3 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
+  const list = (await get('/sitemap.xml')).text;
+  const maps = [...list.matchAll(/<loc>https:\/\/ganpan\.example(\/sitemap-[a-z0-9-]+\.xml)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(maps.length, 17);
+  let sm = '';
+  for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); sm += r.text; }
+  assert.equal(sm.match(/<loc>/g).length, 3 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
   assert.ok(sm.includes('<loc>https://ganpan.example/q/services-health-dermatology--seoul-gangnam</loc>'));
 });
 

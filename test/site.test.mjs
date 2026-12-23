@@ -119,10 +119,15 @@ test('자료를 읽다 오류가 나면 번호만 든 오류 화면, 갱신 저�
 test('robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있다', async () => {
   const robots = (await get('/robots.txt')).text;
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);
-  const sm = (await get('/sitemap.xml')).text;
+  const list = (await get('/sitemap.xml')).text;
+  const maps = [...list.matchAll(/<loc>https:\/\/ganpan\.example(\/sitemap-[a-z0-9-]+\.xml)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(maps.length, 17);                                   // 쪽 묶음 하나 + 병원 쪽 열여섯 묶음
+  let sm = '';
+  for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); assert.match(r.res.headers.get('content-type'), /xml/); sm += r.text; }
   const n = Object.keys(site.index.leaves).length + site.files['regions.json'].length + Object.keys(site.index.qs).length + site.files['ids.json'].length;
   assert.equal(sm.match(/<loc>/g).length, 3 + n);
   assert.ok(sm.includes(`<loc>https://ganpan.example/q/${D}--seoul-gangnam</loc>`)); assert.ok(sm.includes('<loc>https://ganpan.example/h/aaaaaaaaaa01</loc>'));
+  assert.equal((await get('/sitemap-h-g.xml')).res.status, 404);
 });
 
 test('관리용 갱신 주소는 토큰 없이는 열리지 않는다', async () => {
