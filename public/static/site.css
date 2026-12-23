@@ -123,6 +123,7 @@ main .notice{margin:12px 0}
 .bldg--here .floor{padding-left:58px}
 .bldg--here .plate{width:44px;font-size:10.5px}
 .who .ai{display:inline-block;background:var(--lit);color:var(--ink);border:2px solid var(--frame);padding:0 6px;font-size:12.5px;font-weight:800;margin-right:2px}
+.who .new{display:inline-block;border:2px solid var(--frame);color:var(--ink);padding:0 6px;font-size:12.5px;font-weight:800;white-space:nowrap}
 .who--no{color:var(--sub)}
 .side__b{border-bottom:1px solid rgba(0,0,0,.28)}
 .side__b summary{display:block;min-height:48px;padding:10px 2px;cursor:pointer;font-size:16px;line-height:1.45}

@@ -12,7 +12,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '15';
+const ASSET_V = '16';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -433,7 +433,7 @@ function hereFloor(f, o) {
 ${called ? html`<a class="floor__sign" href="/h/${row[0]}">${signAll(row)}</a>` : html`<span class="floor__sign">${signAll(row)}</span>`}
 ${alt || nodoc || odd ? '' : windows(row[9], '등록')}
 <p class="facts"><b>${head}</b>${bits.map((b) => html` · ${b}`)}${f.label ? '' : ' · 등록 주소에 층이 없음'}</p>
-${mt ? html`<p class="who"><b class="ai">AI가 부른 곳</b> 「${mt.text}」에 AI ${mt.of}곳 중 <b>${mt.k}곳</b>${mt.n > 1 ? html`, 부른 질문은 모두 ${mt.n}개` : ''}
+${mt ? html`<p class="who"><b class="ai">AI가 부른 곳</b>${mt.fresh ? html` <b class="new">지난 3주엔 없던 곳</b>` : ''} 「${mt.text}」에 AI ${mt.of}곳 중 <b>${mt.k}곳</b>${mt.asked ? html` · 지난 4주 답 ${mt.asked}번 중 <b>${mt.w4}번</b>` : ''}${mt.n > 1 ? html`, 부른 질문은 모두 ${mt.n}개` : ''}
  <a class="src" href="${grQuestion(mt.slug)}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(mt.week)}</span></p>`
     : called ? html`<p class="who"><b class="ai">AI가 부른 곳</b> <a href="/h/${row[0]}">부른 질문 보기</a> <span class="wk">${weekLabel(o.week)}</span></p>`
       : html`<p class="who who--no">이번 주 AI가 부르지 않은 곳</p>`}
@@ -447,16 +447,16 @@ ${mt ? html`<button class="btn" type="button" data-save="${row[0]}" data-name="$
 }
 
 /** 건물 한 채에서 센 것: 그린 층 수, AI가 부른 곳, 간판에 작은 글씨가 붙는 의원 */
-export function hereTally(b, called) {
-  let ai = 0; let jr = 0;
+export function hereTally(b, called, mentions = {}) {
+  let ai = 0; let jr = 0; let fresh = 0;   // fresh: AI가 부른 곳 가운데 지난 3주 답에는 없던 곳
   for (const f of b.floors) {
-    if (called.has(f.row[0])) ai++;
+    if (called.has(f.row[0])) { ai++; if (mentions[f.row[0]] && mentions[f.row[0]].fresh) fresh++; }
     if (f.row[2] === '의원') {
       const on = signSubjects(f.row[1]);
       if (Object.keys(f.row[10]).some((k) => !on.includes(Number(k)))) jr++;
     }
   }
-  return { shown: b.floors.length, ai, jr };
+  return { shown: b.floors.length, ai, jr, fresh };
 }
 
 function hereBldg(b, o) {
@@ -470,7 +470,7 @@ ${b.total > b.floors.length ? html`<p class="fine">이 건물에 등록된 병·
  */
 export function hereBody(o) {
   const b0 = o.list[0];
-  const t = b0 ? hereTally(b0, o.called) : null;
+  const t = b0 ? hereTally(b0, o.called, o.mentions) : null;
   const mine = o.state === 'mine';
   const where = b0 ? html`<b>${hereAddr(b0.key)}</b>${b0.name ? ` ${b0.name}` : ''}` : '';
   const said = { nopos: '위치를 받지 못해 예시를 보여 드립니다.', out: '우리나라 밖의 위치라 예시를 보여 드립니다.' }[o.state] || '';
@@ -494,8 +494,8 @@ ${b0 ? html`<p class="lead">${bldg ? '등록 주소가 같은 병·의원을 층
       ? (b0.d < 15 ? html`지금 서 있는 곳은 ${where} 앞입니다.` : html`가장 가까운 병원 건물은 ${where}, 여기서 <b>${hereDist(b0.d)}</b>입니다.`)
       : html`예시로 고른 자리(${o.exLabel})에서 가장 가까운 병원 건물은 ${where}입니다.`}
  ${b0.total === 1
-    ? html`이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 ${t.ai ? '부른' : '부르지 않은'} 곳입니다.`
-    : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 ${t.ai ? html`<b>${t.ai}곳</b>,` : html`<b>없고</b>,`} 간판에 작은 글씨 「진료과목」이 붙는 의원은 ${t.jr ? html`<b class="hl">${t.jr}곳</b>입니다.` : '없습니다.'}`}</p>
+    ? html`이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 ${t.ai ? '부른' : '부르지 않은'} 곳입니다.${t.fresh ? ' 지난 3주 답에는 없던 곳입니다.' : ''}`
+    : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 ${t.ai ? html`<b>${t.ai}곳</b>,` : html`<b>없고</b>,`} 간판에 작은 글씨 「진료과목」이 붙는 의원은 ${t.jr ? html`<b class="hl">${t.jr}곳</b>입니다.` : '없습니다.'}${t.fresh ? html` AI가 부른 곳 가운데 <b>${t.fresh}곳</b>은 지난 3주 답에는 없던 곳입니다.` : ''}`}</p>
 <p class="meta">AI 답 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> 질문 ${num(o.qCount)}개 · 등록 자료 ${monthLabel(o.regMonth)}</p>
 <div class="act act--b"><button class="btn" type="button" data-copy="${tell}">이 건물 알리기(글 복사)</button>
 ${bldg ? html`<a class="btn" href="/here">내가 서 있는 건물 보기</a>` : html`<a class="btn" href="${link}">이 건물만 따로 열기</a>`}</div>

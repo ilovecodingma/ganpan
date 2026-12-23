@@ -376,7 +376,10 @@ async function mentionsOf(data, index, ids) {
     const top = c.m.slice().sort((a, b) => b[2].length - a[2].length)[0];
     const [lk, rs] = top[0].split('--');
     const reg = regions.find((x) => x.slug === rs);
-    out[id] = { n: c.m.length, slug: top[0], k: top[2].length, of: MODEL_IDS.length, week: (index.qs[top[0]] || [index.week])[0], text: `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천` };
+    // w4·asked: 지난 4주(이번 주 포함) 그 질문의 답 수와 그 가운데 이 병원을 부른 수. fresh: 부른 질문마다 지난 3주 답에는 없던 곳
+    const has4 = typeof top[3] === 'number' && top[4] > 0;
+    out[id] = { n: c.m.length, slug: top[0], k: top[2].length, of: MODEL_IDS.length, week: (index.qs[top[0]] || [index.week])[0], text: `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천`,
+      w4: has4 ? top[3] : 0, asked: has4 ? top[4] : 0, fresh: c.m.every((m) => typeof m[3] === 'number' && m[4] > 0 && m[3] <= m[2].length) };
   });
   return out;
 }

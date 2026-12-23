@@ -82,7 +82,8 @@ test('건물 쪽 그리기: 가까운 건물의 층마다 등록 사실과 AI가
   const called = new Set(['aaaaaaaaaa01', 'aaaaaaaaaa02']);
   const mentions = { aaaaaaaaaa01: { n: 2, slug: 'services-health-dermatology--seoul-gangnam', k: 3, of: 6, week: '2026-12-20', text: '강남구 피부과 추천' } };
   const o = { state: 'mine', list, called, mentions, week: '2026-12-20', regMonth: '2026-09', qCount: 646, exLabel: '예시 자리' };
-  assert.deepEqual(hereTally(list[0], called), { shown: 4, ai: 2, jr: 1 });
+  assert.deepEqual(hereTally(list[0], called), { shown: 4, ai: 2, jr: 1, fresh: 0 });
+  assert.equal(hereTally(list[0], called, { aaaaaaaaaa02: { fresh: true }, cccccccccc01: { fresh: true } }).fresh, 1);   // 부르지 않은 곳은 세지 않는다
   const t = String(hereBody(o));
   assert.match(t, /가장 가까운 병원 건물은 <b>강남구 시험로 10<\/b> 가람빌딩, 여기서 <b>약 40m<\/b>입니다\./);
   assert.match(t, /등록된 병·의원 <b>4곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>2곳<\/b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 <b class="hl">1곳<\/b>입니다/);
@@ -263,6 +264,10 @@ test('/b/{번호}: 위치 없이 건물 한 채를 연다. AI가 부른 곳이 �
   assert.match(r.text, /<p class="lead">등록 주소가 같은 병·의원을 층 순서대로 세웠습니다\.\s+이 건물에 등록된 병·의원 <b>4곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>2곳<\/b>,/);
   assert.match(r.text, new RegExp(`data-copy="강남구 시험로 10 가람빌딩: 등록된 병·의원 4곳 가운데 이번 주에 AI가 부른 곳은 2곳\\. 층마다 간판 보기 https://ganpan\\.example/b/${id}"`));
   assert.match(r.text, /「강남구 피부과 추천」에 AI 6곳 중 <b>1곳<\/b>/);
+  // 부른 층마다 지난 4주 답 가운데 몇 번 불렸는지, 지난 3주에는 없던 곳인지(매주 바뀌는 것을 건물에서도 보이게)
+  assert.match(r.text, /<b class="ai">AI가 부른 곳<\/b> 「강남구 피부과 추천」에 AI 6곳 중 <b>1곳<\/b> · 지난 4주 답 24번 중 <b>6번<\/b>/);
+  assert.match(r.text, /<b class="ai">AI가 부른 곳<\/b> <b class="new">지난 3주엔 없던 곳<\/b> 「강남구 피부과 추천」에 AI 6곳 중 <b>1곳<\/b> · 지난 4주 답 24번 중 <b>1번<\/b>/);
+  assert.match(r.text, /AI가 부른 곳 가운데 <b>1곳<\/b>은 지난 3주 답에는 없던 곳입니다\./);
   // 옆 건물은 접어 두고, 그 건물 쪽으로 가는 링크를 단다
   assert.match(r.text, new RegExp(`<details class="side__b"><summary><b>강남구 시험로 20</b>[\\s\\S]*?<a href="/b/${next}">강남구 시험로 20만 따로 열기</a>`));
   assert.equal(floors(r.text), 5);
