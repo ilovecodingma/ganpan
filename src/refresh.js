@@ -1,5 +1,13 @@
 // 주간 갱신: GenRank.com 의 새 주 측정이 끝나면 저장해 둔 질문을 다시 읽는다.
 // 저장소(Store)와 바깥 호출(fetch)을 받아서 돌기 때문에 서버(Durable Object)와 시험이 같은 코드를 쓴다.
+//
+// 흐름 (cron 한 시간에 한 번 → src/index.js scheduled → src/store.js WeekStore.tick → 여기 runStep):
+//   1) GET /runs 를 6시간에 한 번 읽어 completed 인 가장 새 주를 찾는다            → latestCompleted()
+//   2) 저장해 둔 질문 가운데 그 주보다 오래된 것을 오래된 순으로 고른다              → pendingSlugs()
+//   3) 남은 한도에서 지금 받아도 되는 수를 정한다(하루치 20%, 한 달치 10%는 남김)    → allowance()
+//   4) GET /questions/results 로 12개씩 다시 받아 등록 자료와 다시 맞추고 저장한다   → buildQuestion(), store.putQuestion()
+//   5) 묶음 숫자(진료과·지역 줄)를 새 주 값으로 다시 센다                          → rebuild()
+//   6) 받을 것이 남으면 WeekStore.tick 이 20초 뒤 알람으로 다음 묶음을 받는다. 다 받으면 state 는 'current'
 import { fetchUpstream, UpstreamError } from './upstream.js';
 import { buildQuestion, tally, placesOf, aggregate, pairsAndMentions, leafOf } from './snapshot.js';
 import { LEAVES, MODEL_IDS } from './subjects.js';

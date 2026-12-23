@@ -95,11 +95,14 @@ main .notice{margin:12px 0}
 
 /* 목록 줄 */
 .rows{list-style:none;margin:0;padding:0;border-top:2px solid var(--frame)}
-.rows__a{display:grid;gap:3px;padding:12px 2px;border-bottom:1px solid rgba(0,0,0,.28);text-decoration:none;color:var(--ink);min-height:44px}
+.rows li{display:flex;align-items:stretch;border-bottom:1px solid rgba(0,0,0,.28)}
+.rows__a{flex:1 1 auto;min-width:0;display:grid;gap:3px;padding:12px 2px;text-decoration:none;color:var(--ink);min-height:44px}
+/* 줄마다 그 숫자가 나온 GenRank.com 쪽. 줄 전체 높이가 누르는 곳이라 44px 이상 */
+.rows__src{flex:0 0 auto;display:flex;align-items:center;padding:0 2px 0 12px;font-size:12.5px;font-weight:700;color:var(--sub);white-space:nowrap}
 .rows__n{font-weight:800;font-size:17px}
 .rows__sido .rows__n{font-size:19px}
 .rows__sido{border-top:3px solid var(--frame)}
-.rows__hd{padding:12px 2px 6px;font-weight:900;font-size:19px}
+.rows li.rows__hd{display:block;padding:12px 2px 6px;font-weight:900;font-size:19px;border-bottom:0}
 .rows__v{font-size:14px;color:var(--sub)}
 .bar{display:block;height:9px;background:var(--lit);border:1.5px solid var(--frame)}
 .bar i{display:block;height:100%;background:var(--dark)}
@@ -117,6 +120,9 @@ main .notice{margin:12px 0}
 .steps{padding-left:20px;font-size:15px}
 .steps li{margin:6px 0}
 code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
+.again{background:var(--wall2);border:2px solid var(--frame);padding:0 14px 8px;margin-top:26px}
+.again .h2{border-top:0;margin-top:6px}
+.again p{margin:6px 0;font-size:15px}
 .my__i{border-bottom:3px solid var(--frame);padding:14px 0}
 .my__chg{display:inline-block;background:#ffe08a;border:2px solid var(--frame);padding:2px 8px;font-size:13px;font-weight:700;margin:6px 0}
 .foot{max-width:760px;margin:0 auto;padding:16px;border-top:6px solid var(--frame);font-size:13px;color:var(--sub)}

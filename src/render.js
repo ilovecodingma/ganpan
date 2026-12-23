@@ -208,6 +208,7 @@ ${shown.length ? html`<ol class="bldg" reversed>${shown.map((it, i) => floor(it,
 <p>${ones.length ? html`<a href="${base}">전체 ${ones.length}곳 보기</a>` : html`<a href="/c/${q.leaf}">${leaf.label} 다른 지역 보기</a> · <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com에서 답 원문 보기</a>`}</p></div>`}
 ${f === 'all' ? unmatched(q, many, none, skip) : ''}
 ${ctx.nearby}
+${f === 'all' ? again(q.week) : ''}
 ${howToRead(q.leaf)}
 `;
 }
@@ -289,6 +290,27 @@ ${howToRead(leafKey)}`;
 
 /* ───────── 목록 쪽 ───────── */
 
+/** 목록 줄 옆의 출처 링크: 그 줄의 숫자가 나온 GenRank.com 쪽(질문·진료과)으로 간다 */
+export function srcLink(href, what) {
+  return html`<a class="rows__src" href="${href}" rel="noopener" aria-label="GenRank.com에서 ${what} 원문 보기">GenRank.com</a>`;
+}
+
+/** 측정 주(YYYY-MM-DD)의 다음 주 */
+export function nextWeek(week) {
+  const d = new Date(`${week}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 다시 볼 까닭: 답은 매주 다시 측정되고, 담아 둔 병원은 달라진 점을 표시한다 */
+export function again(week) {
+  const nx = nextWeek(week);
+  return html`<section class="again" aria-labelledby="again-h"><h2 class="h2" id="again-h">다음 주에 다시 볼 것</h2>
+<p>AI의 답은 매주 다시 측정됩니다. ${nx ? html`이 쪽은 <b class="nb">${weekLabel(nx)}</b> 측정이 끝나면 새 답으로 바뀌고, 이번에 부른 병원이 빠지거나 새 병원이 들어옵니다.` : ''}</p>
+<p>마음에 둔 병원은 「담기」로 모아 두세요. <a href="/my">내 후보</a>에서 지난번 본 뒤 AI가 부르는 질문이 달라진 병원을 표시합니다.</p></section>`;
+}
+
 export function barLine(zero, one) {
   const p = pct(zero, one);
   return html`<span class="bar" role="img" aria-label="전문의 등록이 없는 곳 ${p}%"><i style="width:${p}%"></i></span>`;
@@ -315,7 +337,7 @@ ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <section aria-labelledby="leaf-h"><h2 class="h2" id="leaf-h">진료과 열한 가지</h2>
 <ul class="rows">${Object.entries(LEAVES).filter(([k]) => index.leaves[k]).map(([k, v]) => {
     const a = index.leaves[k];
-    return html`<li><a class="rows__a" href="/c/${k}"><span class="rows__n">${v.label}</span><span class="rows__v">${num(a.uniq.one)}곳 중 <b>${num(a.uniq.zero)}곳</b> ${v.word} 전문의 등록 없음</span>${barLine(a.uniq.zero, a.uniq.one)}</a></li>`;
+    return html`<li><a class="rows__a" href="/c/${k}"><span class="rows__n">${v.label}</span><span class="rows__v">${num(a.uniq.one)}곳 중 <b>${num(a.uniq.zero)}곳</b> ${v.word} 전문의 등록 없음</span>${barLine(a.uniq.zero, a.uniq.one)}</a>${srcLink(grCategory(k), `${v.label} 추천`)}</li>`;
   })}</ul>
 <p class="meta">출처: GenRank.com <span class="wk">${weekLabel(index.week)}</span> · <a href="${GR}" rel="noopener">GenRank.com에서 보기</a></p></section>
 ${howToRead(null)}
@@ -332,7 +354,7 @@ export function categoryBody(leafKey, index, regions) {
   const row = (r) => {
     const s = index.qs[`${leafKey}--${r.slug}`];
     if (!s) return '';
-    return html`<li${r.level === 'sido' ? raw(' class="rows__sido"') : ''}><a class="rows__a" href="/q/${leafKey}--${r.slug}"><span class="rows__n">${r.name}</span><span class="rows__v">${s[2]}곳 중 <b>${s[3]}곳</b> 전문의 등록 없음</span>${barLine(s[3], s[2])}</a></li>`;
+    return html`<li${r.level === 'sido' ? raw(' class="rows__sido"') : ''}><a class="rows__a" href="/q/${leafKey}--${r.slug}"><span class="rows__n">${r.name}</span><span class="rows__v">${s[2]}곳 중 <b>${s[3]}곳</b> 전문의 등록 없음</span>${barLine(s[3], s[2])}</a>${srcLink(grQuestion(`${leafKey}--${r.slug}`), `「${r.name} ${leaf.label} 추천」`)}</li>`;
   };
   const sidos = regions.filter((r) => r.level === 'sido').sort((a, b) => bySido(a.slug, b.slug));
   return html`
@@ -359,7 +381,7 @@ ${region.leaves.length ? '' : html`<p class="lead">${region.name} 전체를 묻�
 <ul class="rows">${region.leaves.map((k) => {
     const s = index.qs[`${k}--${region.slug}`];
     if (!s) return '';
-    return html`<li><a class="rows__a" href="/q/${k}--${region.slug}"><span class="rows__n">${LEAVES[k].label}</span><span class="rows__v">${s[2]}곳 중 <b>${s[3]}곳</b> ${LEAVES[k].word} 전문의 등록 없음</span>${barLine(s[3], s[2])}</a></li>`;
+    return html`<li><a class="rows__a" href="/q/${k}--${region.slug}"><span class="rows__n">${LEAVES[k].label}</span><span class="rows__v">${s[2]}곳 중 <b>${s[3]}곳</b> ${LEAVES[k].word} 전문의 등록 없음</span>${barLine(s[3], s[2])}</a>${srcLink(grQuestion(`${k}--${region.slug}`), `「${region.name} ${LEAVES[k].label} 추천」`)}</li>`;
   })}</ul>
 ${kids.length ? html`<section aria-labelledby="k-h"><h2 class="h2" id="k-h">${region.name} 안의 지역</h2><p class="regs">${kids.map((r) => html`<a href="/r/${r.slug}">${r.name}</a>`)}</p></section>` : ''}
 ${howToRead(null)}`;

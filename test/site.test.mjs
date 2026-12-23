@@ -74,6 +74,29 @@ test('카테고리·지역·병원 쪽이 저마다의 주소로 열린다', asy
   assert.match(h.text, /<ul class="qlist"><li>[\s\S]*?genrank\.com\/ko-kr\/q\/[\s\S]*?class="wk">/);
 });
 
+test('숫자를 보여 주는 줄마다 그 숫자가 나온 GenRank.com 쪽 링크가 첫 HTML 에 있다', async () => {
+  const rowsOf = (t) => (t.match(/<a class="rows__a" /g) || []).length;
+  const srcOf = (t, kind) => (t.match(new RegExp(`<a class="rows__src" href="https://www\\.genrank\\.com/ko-kr/${kind}/[^"]+" rel="noopener" aria-label="GenRank\\.com에서 [^"]+ 원문 보기">GenRank\\.com</a>`, 'g')) || []).length;
+  // 첫 화면: 진료과 줄 → GenRank.com 진료과 쪽
+  const home = await get('/'); assert.ok(rowsOf(home.text) > 0); assert.equal(srcOf(home.text, 'c'), rowsOf(home.text));
+  // 진료과 쪽: 지역 줄 → GenRank.com 의 그 질문 쪽
+  const c = await get(`/c/${D}`); assert.ok(rowsOf(c.text) > 0); assert.equal(srcOf(c.text, 'q'), rowsOf(c.text));
+  assert.ok(c.text.includes(`href="https://www.genrank.com/ko-kr/q/${D}--seoul-gangnam"`));
+  // 지역 쪽: 진료과 줄 → GenRank.com 의 그 질문 쪽
+  const r = await get('/r/seoul-gangnam'); assert.ok(rowsOf(r.text) > 0); assert.equal(srcOf(r.text, 'q'), rowsOf(r.text));
+});
+
+test('질문 쪽은 다음 측정 주와 다시 볼 곳(내 후보)을 알려 준다', async () => {
+  const q = await get(`/q/${D}--seoul-gangnam`);
+  const week = (/<span class="wk">(\d+)년 (\d+)월 (\d+)일 주<\/span>/.exec(q.text) || []).slice(1).map(Number);
+  assert.equal(week.length, 3);
+  const nx = new Date(Date.UTC(week[0], week[1] - 1, week[2] + 7));
+  assert.ok(q.text.includes(`<b class="nb">${nx.getUTCFullYear()}년 ${nx.getUTCMonth() + 1}월 ${nx.getUTCDate()}일 주</b> 측정이 끝나면`), '다음 측정 주');
+  assert.match(q.text, /<section class="again"[\s\S]*?<a href="\/my">내 후보<\/a>/);
+  // 걸러 보는 중에는 목록만 보여 준다
+  assert.ok(!(await get(`/q/${D}--seoul-gangnam?f=zero`)).text.includes('class="again"'));
+});
+
 test('이름으로 찾기: 등록 자료에서 찾고, 없으면 빈 결과 화면', async () => {
   const hit = await get(`/find?sgg=seoul.0&leaf=${D}&q=` + encodeURIComponent('가람'));
   assert.equal(hit.res.status, 200); assert.equal(floors(hit.text), 1); assert.match(hit.text, /가람피부과의원/);
