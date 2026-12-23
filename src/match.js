@@ -1,8 +1,8 @@
 // AI 답에 나온 병원 이름을 심평원 등록 자료의 한 기관에 맞춘다.
 // 원칙: 하나로 정해지지 않으면 맞추지 않는다. 집계에는 status 가 'one' 인 것만 쓴다.
 
-const KIND_WORDS = ['한방병원', '치과병원', '요양병원', '정신병원', '종합병원', '치과의원', '한의원', '의료원', '의원', '병원', '클리닉'];
-const SUBJ_WORDS = ['피부과', '성형외과', '정형외과', '이비인후과', '비뇨의학과', '비뇨기과', '산부인과', '소아청소년과', '소아과', '정신건강의학과',
+export const KIND_WORDS = ['한방병원', '치과병원', '요양병원', '정신병원', '종합병원', '치과의원', '한의원', '의료원', '의원', '병원', '클리닉'];
+export const SUBJ_WORDS = ['피부과', '성형외과', '정형외과', '이비인후과', '비뇨의학과', '비뇨기과', '산부인과', '소아청소년과', '소아과', '정신건강의학과',
   '신경정신과', '정신과', '안과', '가정의학과', '마취통증의학과', '재활의학과', '신경외과', '신경과', '영상의학과', '내과', '외과', '치과'];
 const BRANCH_TAIL = /(본점|지점|점|역|센터)$/;
 
@@ -151,18 +151,29 @@ export function compare(ai, reg, loc, own = loc) {
  * @param {{words?: string[], context?: string, dups?: Set<string>}} [opt] words: 지역 이름·별칭, context: 그 이름이 나온 답의 줄, dups: 전국에 둘 이상 있는 본이름(이웃 시군구에서 찾을 때)
  * @returns {{status: 'one'|'many'|'none'|'skip', id?: string, lv?: string, renamed?: boolean, ids?: string[]}}
  */
-export function matchName(aiName, cands, opt = {}) {
+/** AI 가 부른 이름을 맞추기 좋게 읽는다. 병원 이름으로 볼 수 없으면 null */
+export function readAi(aiName) {
   let ai = parseName(aiName);
   let brandOnly = false;
   if (!ai.clinic) {
     // 「톡스앤필 강남점」처럼 종류 명칭 없이 상표만 적힌 이름: 첫 낱말을 「○○의원」으로 보고 맞춰 본다
     const toks = String(aiName).replace(/\([^)]*\)/g, ' ').split(/\s+/).filter(Boolean);
     const first = norm(toks[0] || '');
-    if (first.length < 3 || !/[가-힣]{2}/.test(first)) return { status: 'skip' };
+    if (first.length < 3 || !/[가-힣]{2}/.test(first)) return null;
     ai = parseName(toks[0] + '의원 ' + toks.slice(1).join(' '));
     brandOnly = true;
   }
-  if (stem(ai).length < 1) return { status: 'skip' };
+  if (stem(ai).length < 1) return null;
+  return { ai, brandOnly };
+}
+/** 이 이름과 견줄 만한 등록 이름인가(고유명칭이 서로 들어 있는가). main·full·s 는 등록 이름의 본이름·전체·고유명칭 */
+export function worthComparing(ai, sa, main, full, s) {
+  return main.includes(sa) || full.includes(sa) || (s.length >= 2 && ai.main.includes(s));
+}
+export function matchName(aiName, cands, opt = {}) {
+  const got = readAi(aiName);
+  if (!got) return { status: 'skip' };
+  const { ai, brandOnly } = got;
   const loc = new Set([...(opt.words || []).map((w) => norm(w)), ...ai.hints]);
   for (const w of [...loc]) { const s = w.replace(/(특별시|광역시|특별자치시|특별자치도|시|군|구|동|읍|면)$/, ''); if (s.length >= 2) loc.add(s); }
   const ctx = norm(opt.context || '');
@@ -170,7 +181,7 @@ export function matchName(aiName, cands, opt = {}) {
   const sa = stem(ai);
   for (const c of cands) {
     // 고유명칭이 서로 들어 있지 않으면 견줄 필요가 없다
-    if (!(c.p.main.includes(sa) || c.p.full.includes(sa) || (c.s.length >= 2 && ai.main.includes(c.s)))) continue;
+    if (!worthComparing(ai, sa, c.p.main, c.p.full, c.s)) continue;
     if (elsewhere(ai.hints, c.sgg, opt.places)) continue;
     const locC = new Set(loc);
     for (const w of placeWords(c)) locC.add(w);

@@ -9,3 +9,6 @@ public/data/snap/
 
 # 시도별 묶음은 등록 자료 조각에서 만든다(npm run bundles, npm run deploy 가 함께 돌린다)
 public/data/reg/*/all.json
+
+# 맞추기용 열쇠도 등록 자료 조각에서 만든다(npm run keys, npm run deploy 가 함께 돌린다)
+public/data/reg/*/*.k.json

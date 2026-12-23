@@ -74,7 +74,8 @@ export function sggLabel(sido, sgg) {
   const m = SIDO_NAME[sido];
   if (METRO.has(sido) && sgg.startsWith(m) && sgg !== m + '진구' ) return sgg.slice(m.length);
   if (METRO.has(sido) && sgg === '부산진구') return '부산진구';
-  const g = /^(.{2,3})(.{1,3}구)$/.exec(sgg);
+  // 도에 있는 「구」는 모두 두 글자 시 이름 뒤에 붙는다: 수원·성남·고양·용인·부천·안산·안양·화성·청주·천안·전주·포항·창원
+  const g = /^(.{2})(.{1,5}구)$/.exec(sgg);
   if (g && !METRO.has(sido) && sido !== 'seoul' && !/시$/.test(sgg) && !/군$/.test(sgg)) return g[1] + ' ' + g[2];
   return sgg;
 }

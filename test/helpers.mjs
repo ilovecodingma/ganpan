@@ -88,12 +88,14 @@ export async function miniAssets() {
   const mem = { '/data/reg/index.json': REG_INDEX };
   for (const [k, v] of Object.entries(files)) mem['/data/snap/' + k] = v;
   const near = {};
+  const { shardKeys } = await import('../src/paste.js');
   for (const [k, shard] of Object.entries(SHARDS)) {
     mem[`/data/reg/${k}.json`] = shard;
+    mem[`/data/reg/${k}.k.json`] = shardKeys(shard);
     shard.rows.forEach((r, n) => {
       for (const [subj, sp] of Object.entries(r[10])) if (sp > 0) (near[`${subj}/${shard.sido}`] || (near[`${subj}/${shard.sido}`] = [])).push([r[0], r[1], shard.sgg, r[4], r[5], sp, r[11] + n * 0.01, r[12]]);
     });
   }
   for (const [k, v] of Object.entries(near)) mem[`/data/near/${k}.json`] = v;
-  return { assets: memAssets(mem), index, files };
+  return { assets: memAssets(mem), index, files, mem };
 }

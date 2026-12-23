@@ -120,6 +120,13 @@ export class Data {
     return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
   }
   async regShard(sido, i) { return this.big(`reg/${sido}/${i}.json`); }
+  /** 조각의 맞추기용 열쇠(scripts/keys.mjs). 없으면 null */
+  async regKeys(sido, i) { return this.big(`reg/${sido}/${i}.k.json`); }
+  /** 조각 파일을 풀지 않은 글 그대로(줄 몇 개만 꺼낼 때) */
+  async regText(sido, i) {
+    const res = await this.env.ASSETS.fetch(new Request(`https://assets.local/data/reg/${sido}/${i}.json`));
+    return res.ok ? res.text() : null;
+  }
 }
 
 export function withTimeout(p, ms) {

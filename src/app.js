@@ -2,9 +2,10 @@
 // 사용자 요청은 GenRank.com API 를 부르지 않는다(저장해 둔 것만 읽는다).
 import { Data, meters } from './data.js';
 import { weekLabel, monthLabel, num } from './html.js';
-import { LEAVES, SIDO_NAME, sggLabel, SUBJECTS } from './subjects.js';
+import { LEAVES, SIDO_NAME, sggLabel, SUBJECTS, MODEL_IDS } from './subjects.js';
 import { norm } from './match.js';
 import { specialists, judge } from './snapshot.js';
+import { PASTE_MAX, PASTE_BYTES, NAMES_MAX, extractNames, placesOfKeys, pickCandidates, sliceRows, shardKeys, checkNames } from './paste.js';
 import * as R from './render.js';
 
 const HTML_HEADERS = {
@@ -35,8 +36,8 @@ export function scrub(message, env) {
   return out.slice(0, 200);
 }
 
-function page(origin, path, o, status = 200) {
-  return new Response(R.page({ origin, path, ...o }), { status, headers: { ...HTML_HEADERS, ...(status === 200 ? {} : { 'cache-control': 'no-store' }) } });
+function page(origin, path, o, status = 200, extra = {}) {
+  return new Response(R.page({ origin, path, ...o }), { status, headers: { ...HTML_HEADERS, ...(status === 200 ? {} : { 'cache-control': 'no-store' }), ...extra } });
 }
 function json(body, status = 200, cache = 'no-store') {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache, 'x-content-type-options': 'nosniff' } });
@@ -48,6 +49,7 @@ function notFound(origin, path, what) {
 async function route(request, url, env, origin, ctx) {
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (request.method === 'POST' && path === '/admin/refresh') return adminRefresh(request, env);
+  if (request.method === 'POST' && path === '/check') return check(request, new Data(env), url, origin);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('GET 만 받습니다', { status: 405, headers: { allow: 'GET, HEAD' } });
   if (path.startsWith('/static/') || path.startsWith('/og/')) return env.ASSETS.fetch(request);
   if (path === '/favicon.ico') return Response.redirect(origin + '/static/favicon.svg', 301);
@@ -61,6 +63,7 @@ async function route(request, url, env, origin, ctx) {
   if (path === '/') return home(data, origin);
   if (path === '/go') return go(data, url, origin);
   if (path === '/find') return find(data, url, origin);
+  if (path === '/check') return check(request, data, url, origin);
   if (path === '/my') return page(origin, '/my', { title: `내 후보 — 담아 둔 병원의 간판 | ${R.SITE}`, desc: '담아 둔 병원의 등록 전문의 수와, 이번 주 AI가 부른 곳이 바뀌었는지 봅니다.', body: R.myBody(), image: '/og/home.png' });
   if (path === '/about') return about(data, origin);
   if (path === '/api/near') return apiNear(data, url);
@@ -219,6 +222,76 @@ async function find(data, url, origin) {
   });
 }
 
+/** 받은 답 확인: 붙여 넣은 글에서 병원 이름을 읽어 고른 시군구의 등록 자료와 맞대 본다. 글은 저장하지도 로그에 남기지도 않는다 */
+const dupSets = new WeakMap();
+const EXAMPLE = 'services-health-dermatology--seoul-gangnam';
+async function check(request, data, url, origin) {
+  const [regIndex, index] = await Promise.all([data.regIndex(), data.index()]);
+  const o = { regIndex, sgg: '', leaf: 'services-health-dermatology', text: '', searched: false, example: null, error: '', where: '', items: [], hosp: {}, mentions: {}, more: false,
+    week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, max: NAMES_MAX, maxChars: PASTE_MAX };
+  const post = request.method === 'POST';
+  const send = (status = 200) => page(origin, '/check', {
+    title: `받은 AI 답 확인 — 붙여 넣으면 병원마다 등록 전문의 수 | ${R.SITE}`,
+    desc: 'ChatGPT·Gemini·네이버 AI에게 받은 병원 추천 글을 붙여 넣으면, 글에 나온 병원마다 그 과 전문의가 몇 명 등록돼 있는지 간판과 창으로 보여 줍니다. 이번 주 GenRank.com 측정에서도 AI가 부른 병원인지 함께 봅니다.',
+    image: '/og/home.png', week: index.week, regMonth: regIndex.month, notes: data.notes, noindex: o.searched || !!o.error, body: R.checkBody(o),
+    jsonld: crumbs(origin, [['첫 화면', '/'], ['받은 답 확인', '/check']]),
+  }, status, post ? { 'cache-control': 'no-store' } : {});
+  if (post) {
+    if (Number(request.headers.get('content-length') || 0) > PASTE_BYTES) { o.error = 'big'; return send(413); }
+    const body = await request.text();
+    if (body.length > PASTE_BYTES) { o.error = 'big'; return send(413); }
+    const f = new URLSearchParams(body);
+    o.sgg = String(f.get('sgg') || '').slice(0, 20);
+    if (LEAVES[f.get('leaf')]) o.leaf = f.get('leaf');
+    o.text = String(f.get('text') || '').replace(/\r\n?/g, '\n').slice(0, PASTE_MAX).trim();
+  } else if (url.searchParams.get('ex') === '1') {
+    // 예시: 이번 주 측정에서 AI가 많이 부른 이름 다섯 개를 줄마다 적은 글
+    const [q, reg] = await Promise.all([data.question(EXAMPLE), data.region(EXAMPLE.split('--')[1])]);
+    const parts = reg ? await data.sggsOf(reg) : [];
+    if (q && parts.length === 1) {
+      o.sgg = `${parts[0].sido}.${parts[0].i}`;
+      o.text = q.items.filter((it) => it.st !== 'skip').slice(0, 5).map((it, i) => `${i + 1}. ${it.n}`).join('\n');
+      o.example = { slug: EXAMPLE, text: q.text, week: q.week };
+    }
+  }
+  if (!o.text) return send();
+  const m = /^([a-z]+)\.(\d+)$/.exec(o.sgg);
+  if (!m || !regIndex.sidos[m[1]] || regIndex.sidos[m[1]][Number(m[2])] === undefined) { o.error = 'where'; return send(post ? 400 : 200); }
+  const sido = m[1]; const n = Number(m[2]);
+  // 열쇠로 견줄 만한 줄만 고르고, 그 줄만 조각 글에서 꺼낸다. 열쇠가 없는 배포에서는 조각을 통째로 읽는다
+  let keys = await data.regKeys(sido, n);
+  let whole = null;
+  if (!keys) { whole = await data.regShard(sido, n); if (!whole) { o.error = 'where'; return send(post ? 400 : 200); } keys = shardKeys(whole); }
+  const sidoName = SIDO_NAME[sido] || '';
+  const label = sggLabel(sido, keys.sgg);
+  const places = placesOfKeys(keys, [sidoName, sidoName.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '')]);
+  const found = extractNames(o.text, { places });
+  const ids = pickCandidates(found.names, keys).slice(0, 400);
+  let rows = [];
+  if (ids.length) {
+    if (whole) { const want = new Set(ids); rows = whole.rows.filter((r) => want.has(r[0])); }
+    else { const text = await data.regText(sido, n); rows = text ? sliceRows(text, ids) : []; }
+  }
+  // 전국에 둘 이상 있는 본이름: 「○○피부과」(글) ↔ 「○○의원」(등록)을 같은 곳으로 볼지 정할 때 쓴다
+  const dupList = await data.small('reg/dups.json');
+  let dups = null;
+  if (Array.isArray(dupList)) { dups = dupSets.get(dupList); if (!dups) { dups = new Set(dupList); dupSets.set(dupList, dups); } }
+  const r = checkNames(found.names, rows, keys.sgg, o.leaf, { dups, words: [label] });
+  o.searched = true; o.where = `${sidoName} ${label}`.trim(); o.items = r.items; o.hosp = r.hosp; o.more = found.more;
+  // 맞은 병원이 이번 주 GenRank.com 측정에서도 불렸는지
+  const ones = r.items.filter((it) => it.st === 'one');
+  const [regions, ...cs] = await Promise.all([data.regions(), ...ones.map((it) => data.clinic(it.id))]);
+  ones.forEach((it, i) => {
+    const c = cs[i];
+    if (!c || !c.m || !c.m.length) return;
+    const top = c.m.slice().sort((a, b) => b[2].length - a[2].length)[0];
+    const [lk, rs] = top[0].split('--');
+    const reg = regions.find((x) => x.slug === rs);
+    o.mentions[it.id] = { n: c.m.length, slug: top[0], k: top[2].length, of: MODEL_IDS.length, week: (index.qs[top[0]] || [index.week])[0], text: `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천` };
+  });
+  return send();
+}
+
 async function about(data, origin) {
   const index = await data.index();
   const st = await status(data);
@@ -307,7 +380,7 @@ async function sitemapPart(data, origin, name) {
   const u = (p, d) => `<url><loc>${origin}${p}</loc><lastmod>${d}</lastmod></url>`;
   const parts = [];
   if (name === 'main') {
-    parts.push(u('/', day), u('/about', day), u('/find', day));
+    parts.push(u('/', day), u('/about', day), u('/find', day), u('/check', day));
     for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
     for (const r of await data.regions()) parts.push(u(`/r/${r.slug}`, day));
     for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));

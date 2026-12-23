@@ -8,7 +8,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '6';
+const ASSET_V = '7';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -37,7 +37,7 @@ ${o.jsonld ? raw('<script type="application/ld+json">' + JSON.stringify(o.jsonld
 </head><body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <header class="top"><a class="brand" href="/" aria-label="${SITE} 첫 화면"><span class="brand__nm">간판의</span><span class="brand__jr">작은 글씨</span></a>
-<nav class="nav" aria-label="주 메뉴"><a href="/">지역·진료과</a><a href="/find">이름으로 찾기</a><a href="/my">내 후보 <b id="savedCount" hidden></b></a><a href="/about">자료와 방법</a></nav></header>
+<nav class="nav" aria-label="주 메뉴"><a href="/">지역·진료과</a><a href="/check">받은 답 확인</a><a href="/find">이름으로 찾기</a><a href="/my">내 후보 <b id="savedCount" hidden></b></a></nav></header>
 ${notes.includes('slow-store') || notes.includes('store-error') ? html`<p class="notice" role="status">새 주 자료를 읽는 데 시간이 걸려, 저장해 둔 자료를 먼저 보여 드립니다. 잠시 뒤 새로 고치면 최신 주가 나옵니다.</p>` : ''}
 ${o.mix ? html`<p class="notice" role="status">새 주(${weekLabel(o.mix.week)}) 자료를 받는 중입니다. 이 쪽의 질문 ${num(o.mix.n)}개 가운데 ${num(o.mix.old)}개는 아직 그 전 주 측정분이라, 아래 숫자에는 두 주가 섞여 있습니다.</p>` : ''}
 <main id="main">${o.body}</main>
@@ -327,6 +327,7 @@ export function homeBody(index, regions, ctx) {
 <label>진료과 <select name="leaf" required>${Object.entries(LEAVES).map(([k, v]) => html`<option value="${k}">${v.label}</option>`)}</select></label>
 <button class="btn btn--go" type="submit">간판 보기</button>
 </form>
+<p class="alt">AI에게 이미 답을 받았다면 <a href="/check">받은 답을 붙여 넣어 간판으로 읽기</a></p>
 ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <h2 class="h2" id="fact-h">이번 주에 센 것</h2>
 <p class="fact__big">「○○ 피부과 추천해 줘」에 AI가 부른 병원 <b>${num(d.uniq.one)}곳</b> 중 <b class="hl">${num(d.uniq.zero)}곳</b>은 등록 자료에 피부과 전문의가 없습니다.</p>
@@ -409,6 +410,87 @@ ${actions(row, o.leaf, '')}</li>`;
 ${howToRead(o.leaf)}`;
 }
 
+/* ───────── 받은 답 확인 ───────── */
+
+function checkFloor(it, o, n) {
+  const row = o.hosp[it.id];
+  const f = factsOf(row, o.leaf);
+  const leaf = LEAVES[o.leaf];
+  const bits = [spText(row, o.leaf), fertText(f.fert), doctorsText(row), openedText(row[6]), row[3]].filter(Boolean);
+  const aka = [it.n, ...(it.aka || [])].filter((x) => x !== row[1]);
+  const mt = o.mentions[it.id];
+  return html`<li class="floor${f.has ? ' floor--on' : f.zero ? ' floor--off' : ' floor--na'}" id="h-${row[0]}">
+<span class="plate" aria-hidden="true">${n}F</span>
+${mt ? html`<a class="floor__sign" href="/h/${row[0]}">${sign(row, o.leaf, 'span')}</a>` : html`<span class="floor__sign">${sign(row, o.leaf, 'span')}</span>`}
+${f.why ? '' : windows(f.sp, leaf.word)}
+<p class="facts"><b>${bits[0]}</b>${bits.slice(1).map((b) => html` · ${b}`)}</p>
+${aka.length ? html`<p class="aka">붙여 넣은 글의 이름: ${aka.join(', ')}${it.rn ? html` — 등록 이름에는 「${leaf.word}」가 없습니다` : ''}</p>` : ''}
+${it.br ? html`<p class="aka">글에는 「${it.br}」이라 적혀 있지만 등록 주소는 ${row[3]}입니다. 같은 이름의 다른 지점일 수 있으니 전화로 확인하세요.</p>` : ''}
+${mt ? html`<p class="who">이번 주 측정에서도 AI가 부른 병원: 질문 <b>${mt.n}개</b>, 「${mt.text}」에서는 AI ${mt.of}곳 중 ${mt.k}곳
+ <a class="src" href="${grQuestion(mt.slug)}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(mt.week)}</span></p>`
+    : html`<p class="who">이번 주 GenRank.com 측정에서는 이 병원을 부른 답이 없습니다. 내가 받은 답에만 나온 곳입니다. <span class="wk">${weekLabel(o.week)}</span></p>`}
+${actions(row, o.leaf, mt ? mt.slug : '')}
+</li>`;
+}
+
+function checkResult(o) {
+  const leaf = LEAVES[o.leaf];
+  const ones = o.items.filter((it) => it.st === 'one');
+  const many = o.items.filter((it) => it.st === 'many');
+  const none = o.items.filter((it) => it.st === 'none');
+  if (!o.items.length) {
+    return html`<div class="empty" id="res"><p class="empty__t">글에서 병원 이름을 찾지 못했습니다.</p>
+<p>「○○${leaf.word.split('·')[0]}」「○○의원」처럼 병원 이름이 적힌 줄을 붙여 넣었는지, 병원이 있는 시군구(${o.where})를 맞게 골랐는지 봐 주세요.</p></div>`;
+  }
+  const facts = ones.map((it) => factsOf(o.hosp[it.id], o.leaf));
+  const zero = facts.filter((f) => f.zero).length;
+  const unsure = facts.filter((f) => f.why).length;
+  const said = ones.filter((it) => o.mentions[it.id]).length;
+  const lead = !ones.length
+    ? html`글에서 병원 이름 <b>${o.items.length}개</b>를 읽었지만 ${o.where} 등록 자료와 하나로 맞은 곳이 없습니다.`
+    : leaf.fert
+      ? html`글에서 읽은 병원 이름 ${o.items.length}개 중 ${o.where} 등록 자료와 맞은 <b>${ones.length}곳</b>. 등록 자료에 산부인과 전문의가 없는 곳은 <b>${zero}곳</b>입니다.`
+      : html`글에서 읽은 병원 이름 ${o.items.length}개 중 ${o.where} 등록 자료와 맞은 <b>${ones.length}곳</b> 가운데 <b class="hl">${zero}곳</b>은 등록 자료에 ${leaf.word} 전문의가 없습니다.`;
+  return html`<section id="res" aria-labelledby="res-h">
+<h2 class="h2" id="res-h">받은 답의 간판</h2>
+<p class="lead">${lead}</p>
+${unsure ? html`<p class="fine">한의원·치과이거나 등록 의사 수가 0명인 곳처럼 등록 자료만으로 말할 수 없는 ${unsure}곳은 있다·없다를 판단하지 않았습니다.</p>` : ''}
+${ones.length ? html`<p class="meta">맞은 ${ones.length}곳 중 <b>${said}곳</b>은 이번 주 측정(질문 ${num(o.qCount)}개)에서도 AI가 부른 병원 · 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> · 등록 자료 ${monthLabel(o.regMonth)}</p>
+<ol class="bldg" reversed>${ones.map((it, i) => checkFloor(it, o, ones.length - i))}</ol>
+<p class="fine">간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 ${leaf.word} 전문의 한 명, 꺼진 창 셋은 0명.</p>` : ''}
+${many.length || none.length ? html`<section class="basement" aria-labelledby="bs-h">
+<h2 class="h2" id="bs-h">맞추지 못한 이름</h2>
+${many.length ? html`<h3 class="h3">같은 이름이 여럿이라 정하지 못함 ${many.length}</h3><ul class="plain">${many.map((it) => html`<li>${it.n} — ${it.ids.map((id) => o.hosp[id]).filter(Boolean).map((r) => `${r[1]}(${r[3]}, ${leaf.word} 전문의 ${specialists(r, o.leaf) || 0}명)`).join(' / ')}</li>`)}</ul>` : ''}
+${none.length ? html`<h3 class="h3">${o.where} 등록 자료에서 찾지 못함 ${none.length}</h3><p class="fine">다른 시군구에 있거나, ${monthLabel(o.regMonth)} 뒤에 문을 열었거나, AI가 등록 이름과 다르게 부른 경우입니다. 이름을 누르면 이 시군구에서 비슷한 이름을 찾습니다.</p>
+<ul class="plain plain--inline">${none.map((it) => html`<li>${it.q.length >= 2 ? html`<a href="/find?sgg=${o.sgg}&amp;leaf=${o.leaf}&amp;q=${encodeURIComponent(it.q)}">${it.n}</a>` : it.n}</li>`)}</ul>` : ''}
+</section>` : ''}
+${o.more ? html`<p class="fine">이름이 ${o.max}곳을 넘어 앞에서부터 ${o.max}곳만 읽었습니다.</p>` : ''}
+<section class="again" aria-labelledby="again-h"><h2 class="h2" id="again-h">답을 받을 때마다</h2>
+<p>AI의 답은 물을 때마다, 사람마다 달라집니다. 새 답을 받으면 여기에 다시 붙여 넣어 간판으로 읽어 보세요. 눈여겨본 병원은 「담기」로 <a href="/my">내 후보</a>에 모아 둘 수 있습니다.</p></section>
+</section>`;
+}
+
+export function checkBody(o) {
+  const gangnam = (o.regIndex.sidos.seoul || []).indexOf('강남구');
+  const cur = o.sgg || (gangnam >= 0 ? `seoul.${gangnam}` : '');
+  return html`
+<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › 받은 답 확인</nav>
+<h1 class="h1">AI에게 받은 답,<br><span class="nb">붙여 넣어</span> <span class="nb">간판으로 읽기</span></h1>
+<p class="lead">ChatGPT나 네이버 AI에게 받은 병원 추천 글을 그대로 붙여 넣으면, 글에 나온 병원마다 그 과 전문의가 몇 명 등록돼 있는지 보여 줍니다.</p>
+<form class="pick pick--check" action="/check#res" method="post">
+<label>병원이 있는 시군구 <select name="sgg" required>${Object.entries(o.regIndex.sidos).sort((a, b) => bySido(a[0], b[0])).map(([sido, list]) => html`<optgroup label="${SIDO_NAME[sido]}">${list.map((sg, i) => html`<option value="${sido}.${i}"${cur === `${sido}.${i}` ? raw(' selected') : ''}>${SIDO_NAME[sido]} ${sggLabel(sido, sg)}</option>`)}</optgroup>`)}</select></label>
+<label>진료과 <select name="leaf">${Object.entries(LEAVES).map(([k, v]) => html`<option value="${k}"${o.leaf === k ? raw(' selected') : ''}>${v.label}</option>`)}</select></label>
+<label class="pick__wide">AI에게 받은 답 <textarea name="text" rows="7" maxlength="${o.maxChars}" required placeholder="받은 추천 글을 그대로 붙여 넣으세요. 병원 이름이 적힌 줄만 넣어도 됩니다.">${o.text}</textarea></label>
+<button class="btn btn--go pick__wide" type="submit">간판으로 읽기</button>
+</form>
+<p class="fine">붙여 넣은 글은 병원 이름을 찾는 데만 쓰고 저장하지 않습니다. 이름 ${o.max}곳, 글 ${num(o.maxChars)}자까지 읽습니다. <a href="/check?ex=1#res">예시로 보기</a></p>
+${o.example ? html`<p class="notice" role="status">예시입니다. 이번 주 측정에서 「${o.example.text}」에 AI가 많이 부른 이름 다섯 개를 줄마다 적어 넣었습니다. <a href="${grQuestion(o.example.slug)}" rel="noopener">GenRank.com에서 답 원문 보기</a> <span class="wk">${weekLabel(o.example.week)}</span></p>` : ''}
+${o.error === 'big' ? html`<div class="empty" id="res" role="alert"><p class="empty__t">글이 너무 깁니다.</p><p>${num(o.maxChars)}자 안쪽으로 줄여 다시 붙여 넣어 주세요.</p></div>` : ''}
+${o.error === 'where' ? html`<div class="empty" id="res" role="alert"><p class="empty__t">시군구를 다시 골라 주세요.</p><p>고른 시군구를 등록 자료에서 찾지 못했습니다.</p></div>` : ''}
+${o.searched ? checkResult(o) : ''}
+${howToRead(o.leaf)}`;
+}
+
 export function myBody() {
   return html`
 <h1 class="h1">내 후보</h1>
@@ -444,6 +526,7 @@ export function aboutBody(index, status) {
 <li>AI가 부른 횟수는 진료의 질·인기·판매 순위가 아닙니다.</li>
 <li>AI가 부른 이름을 다른 병원과 잘못 이었거나 등록 자료와 다른 곳이 있으면 <a href="${FIX}" rel="noopener">여기에 알려 주세요</a>. 확인해 고칩니다.</li>
 <li>위치는 거리 계산에만 쓰고 저장하지 않습니다. 내 후보는 이 기기에만 저장됩니다.</li>
+<li><a href="/check">받은 답 확인</a>에 붙여 넣은 글은 병원 이름을 찾는 데만 쓰고 저장하지 않습니다. 이름은 고른 시군구 안에서만 찾고, 「강남 피부과」처럼 이름인지 분명하지 않은 말은 등록 자료와 하나로 맞을 때만 셉니다.</li>
 </ul></section>
 <section><h2 class="h2">갱신</h2>
 <p>GenRank.com 의 한 주 측정이 끝나면(<code>/runs</code> 가 completed) 서버가 저장해 둔 질문을 다시 읽습니다. 하루·한 달 한도 안에서 오래된 질문부터 나눠 받습니다.</p>

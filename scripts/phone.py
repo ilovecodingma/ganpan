@@ -26,6 +26,8 @@ PAGES = [
     ('notfound', '/q/services-health-dermatology--nowhere'),
     ('about', '/about'),
     ('my', '/my'),
+    ('check', '/check'),
+    ('check-result', '/check?ex=1'),
 ]
 # 병원 쪽은 질문 쪽의 첫 층에서 주소를 얻는다(등록 자료 달이 바뀌어도 그대로 돈다)
 import re, urllib.request
@@ -34,11 +36,11 @@ if _m:
     PAGES.append(('clinic', _m.group(1)))
 WIDTHS = [360, 390, 412]
 LABEL = {'home': '첫 화면', 'question': '질문', 'question-zero': '질문(전문의 없는 곳만)', 'category': '진료과', 'region': '지역', 'find': '이름으로 찾기', 'empty': '빈 결과',
-         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원'}
+         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원', 'check': '받은 답 확인', 'check-result': '받은 답 확인(예시 결과)'}
 MEASURE = """() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left)}; };
   const fs = (sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
-  const small = [...document.querySelectorAll('a.btn, button.btn, .chip, .nav a, .pick select, .pick input')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.height < 36 || r.width < 36).length;
+  const small = [...document.querySelectorAll('a.btn, button.btn, .chip, .nav a, .pick select, .pick input, .pick textarea')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.height < 36 || r.width < 36).length;
   const over = [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length;
   return {
     viewport: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, overflowing: over, smallTargets: small,
@@ -59,7 +61,7 @@ with sync_playwright() as p:
             res['%s@%d' % (name, w)] = pg.evaluate(MEASURE)
             if w == 390 or name in ('question', 'home'):
                 pg.screenshot(path=os.path.join(OUT, '%s-%d.png' % (name, w)), full_page=False)
-            if w == 390 and name in ('question', 'home', 'category'):
+            if w == 390 and name in ('question', 'home', 'category', 'check-result'):
                 pg.screenshot(path=os.path.join(OUT, '%s-%d-full.png' % (name, w)), full_page=True)
         ctx.close()
     b.close()
@@ -100,7 +102,9 @@ lines += ['', '## 화면', '', '| 첫 화면 390px | 질문 쪽 390px | 전문�
           '| ![카테고리](shots/category-390.png) | ![찾기](shots/find-390.png) | ![빈 결과](shots/empty-390.png) | ![없는 주소](shots/notfound-390.png) |', '',
           '| 병원 쪽 390px | 지역 쪽 390px | 내 후보(비었을 때) 390px | 자료와 방법 390px |', '|---|---|---|---|',
           '| ![병원 쪽](shots/clinic-390.png) | ![지역](shots/region-390.png) | ![내 후보](shots/my-390.png) | ![자료와 방법](shots/about-390.png) |', '',
-          '폭 360·412px 화면: `shots/home-360.png`, `shots/home-412.png`, `shots/question-360.png`, `shots/question-412.png`. 긴 화면 전체: `shots/home-390-full.png`, `shots/question-390-full.png`, `shots/category-390-full.png`.', '']
+          '| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |', '|---|---|',
+          '| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) |', '',
+          '폭 360·412px 화면: `shots/home-360.png`, `shots/home-412.png`, `shots/question-360.png`, `shots/question-412.png`. 긴 화면 전체: `shots/home-390-full.png`, `shots/question-390-full.png`, `shots/category-390-full.png`, `shots/check-result-390-full.png`.', '']
 open(os.path.join(ROOT, 'docs', 'phone.md'), 'w', encoding='utf-8').write('\n'.join(lines))
 bad = {k: v for k, v in res.items() if v['scrollWidth'] > v['viewport'] or v['overflowing'] or v['smallTargets']}
 print('쪽×폭', len(res), '넘침·작은 단추 있는 곳', len(bad))

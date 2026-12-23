@@ -141,4 +141,7 @@ test('GenRank.com 지역을 심평원 시군구 조각으로 푼다', () => {
   assert.equal(r('busan', 'sido', '부산광역시', null).length, 2);
   assert.equal(sggLabel('busan', '부산해운대구'), '해운대구');
   assert.equal(sggLabel('busan', '부산진구'), '부산진구');
+  assert.equal(sggLabel('gyeonggi', '성남분당구'), '성남 분당구'); assert.equal(sggLabel('gyeonggi', '고양일산서구'), '고양 일산서구');
+  assert.equal(sggLabel('gyeongnam', '창원마산합포구'), '창원 마산합포구'); assert.equal(sggLabel('gyeongbuk', '포항남구'), '포항 남구');
+  assert.equal(sggLabel('gyeonggi', '평택시'), '평택시'); assert.equal(sggLabel('seoul', '강남구'), '강남구'); assert.equal(sggLabel('gyeonggi', '양평군'), '양평군');
 });

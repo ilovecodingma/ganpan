@@ -24,6 +24,23 @@ AI 답에는 이 작은 글씨가 없다. 이 사이트는 AI가 부른 이름�
 4. **담기**로 후보를 모아 `/my` 에서 견준다. 다음 주 측정에서 AI가 부르는 질문이 바뀌면 표시된다.
 5. **내 위치에서 가까운 순으로 보기**: 기기 위치(브라우저 위치 기능)로 그 과 전문의가 있는 가까운 곳을 다시 줄 세운다.
 6. **이름으로 찾기**(`/find`): AI가 부르지 않은 병원도 등록 자료에서 찾아 같은 간판으로 본다.
+7. **받은 답 확인**(`/check`): 내가 직접 받은 AI 답을 붙여 넣어, 그 글에 나온 병원을 같은 간판으로 본다.
+
+## 받은 답 확인 (`/check`)
+
+GenRank.com 이 매주 재는 것은 「정해진 질문에 AI가 한 답」이다. 사람이 실제로 받는 답은 묻는 말과 때에 따라 달라진다.
+`/check` 는 사람이 직접 받은 답을 붙여 넣으면 그 글에 나온 병원을 같은 등록 자료와 맞대고, 그 병원이 이번 주 GenRank.com 측정에서도 불렸는지를 나란히 보여 준다.
+
+1. 병원이 있는 시군구(전국 256곳)와 진료과를 고르고, 받은 글을 그대로 붙여 넣는다(6,000자, 이름 12곳까지).
+2. 서버가 글에서 병원 이름을 뽑는다(`src/paste.js` `extractNames`). 「의원·병원·피부과…」로 끝나는 낱말을 찾고 뒤에 붙은 조사를 뗀다.
+   「강남 피부과」「유명한 병원」「대학병원」처럼 이름이 아닌 말은 버리고, 띄어 적은 이름처럼 분명하지 않은 말은 등록 자료와 하나로 맞을 때만 센다.
+3. 뽑은 이름을 그 시군구의 등록 자료와 맞춘다(`checkNames`). 맞추는 규칙은 주간 측정분과 같은 `matchName` 이다.
+4. 맞은 병원마다 간판·창(전문의 수)·전화·물을 말 복사·담기를 보여 주고, 이번 주 측정에서 그 병원을 부른 질문 수와 GenRank.com 질문 쪽 링크, 측정 주를 붙인다. 측정에 없던 병원은 「내가 받은 답에만 나온 곳」이라고 적는다.
+5. 글에 「압구정점」 같은 지점 낱말이 있는데 맞은 병원의 주소와 이어지지 않으면 그 사실을 알린다. 같은 이름이 여럿이라 못 정한 이름과 못 찾은 이름은 따로 보여 준다.
+
+- 붙여 넣은 글은 그 요청에서 이름을 찾는 데만 쓴다. 저장하지 않고 로그에도 남기지 않으며, 응답은 `cache-control: no-store` 다.
+- 무료 요금제의 처리 시간 안에 끝내려고 등록 자료 조각(강남구는 3,185줄)을 통째로 풀지 않는다. `scripts/keys.mjs` 가 조각마다 써 둔 열쇠(`{번호}.k.json`: 등록 이름의 전체·본이름·고유명칭)로 견줄 만한 줄만 고르고(`pickCandidates`), 그 줄만 조각 글에서 꺼낸다(`sliceRows`). 이렇게 고른 결과가 통째로 견준 결과와 같은지는 `test/paste.test.mjs` 가 본다.
+- `/check?ex=1` 은 이번 주 측정에서 「강남 피부과 추천해 줘」에 AI가 많이 부른 이름 다섯 개를 넣어 본 예시다. 사람 손으로 지어낸 답이 아니라 측정값에서 가져온 이름이고, 화면에 그렇게 적는다.
 
 ## 이번 스냅샷에서 센 것
 
@@ -62,6 +79,7 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 | `/c/{진료과}` | 진료과 하나: AI별 비율, 지역별 줄 | `categoryBody` |
 | `/r/{지역}` | 지역 하나: 진료과별 줄 | `regionBody` |
 | `/find` | 시군구·진료과·이름으로 등록 자료에서 찾기 | `findBody` |
+| `/check` | 받은 답 확인: 내가 받은 AI 답을 붙여 넣으면(POST) 글에 나온 병원을 등록 자료와 맞대고, 이번 주 측정에서도 불린 곳인지 알린다. `?ex=1` 예시 | `checkBody`, `src/paste.js` |
 | `/my` | 담아 둔 후보(이 기기에만 저장) | `myBody`, `public/static/app.js` |
 | `/about` | 자료와 방법, 지금 자료 상태 | `aboutBody` |
 | `/sitemap.xml`, `/robots.txt` | 위의 모든 쪽 주소(질문 646, 병원 8,345, 지역 81, 진료과 11). sitemap 은 목록 하나와 묶음 17개(`/sitemap-main.xml`, `/sitemap-h-0.xml`…`f.xml`)로 나눠 낸다. robots 는 막는 것이 없다 | `src/app.js` |
@@ -86,6 +104,8 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 | 질문 `/q/{진료과}--{지역}` | 등록 자료에서 못 찾은 이름마다 | 그 병원 또는 그 질문 | `unmatched` |
 | 병원 `/h/{id}` | AI가 부른 질문 목록, 줄마다 | 그 질문 `/ko-kr/q/…` | `clinicBody` → `grQuestion` |
 | 내 후보 `/my` | 담은 병원마다 | 그 병원을 부른 질문 `/ko-kr/q/…` | `public/static/app.js` `renderMy` |
+| 받은 답 확인 `/check` | 맞은 병원(층)마다 「이번 주 측정에서도 AI가 부른 병원」 | 그 병원을 가장 많은 AI가 부른 질문 `/ko-kr/q/…` | `checkFloor` → `grQuestion` |
+| 받은 답 확인 `/check` | 결과 머리 숫자, 예시 안내 | GenRank.com 첫 쪽, 예시는 그 질문 `/ko-kr/q/…` | `checkResult`, `checkBody` |
 
 - 줄마다 링크가 빠지지 않는지는 `test/site.test.mjs` 「숫자를 보여 주는 줄마다 그 숫자가 나온 GenRank.com 쪽 링크가 첫 HTML 에 있다」가 센다(줄 수 = 링크 수).
 - 모든 쪽 아래에 「출처: GenRank.com」과 측정 주, 심평원 출처와 기준 달을 적는다.
@@ -162,8 +182,8 @@ npm test
 ```
 
 - 이미 받아 둔 응답으로 다시 만들 때는 `npm run snapshot -- --from ../cache` (호출 0번).
-- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`)와 `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`).
-- 배포: `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
+- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`), `npm run keys`(받은 답 확인이 쓰는 맞추기용 열쇠 `public/data/reg/{시도}/{번호}.k.json`)와 `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`).
+- 배포: `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠와 시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
 - 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`. 주소 끝에 `?reread=12` 를 붙이면 새 주가 없어도 앞의 12문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 볼 수 있다.
 - 한도를 쓰지 않고 갱신을 돌려 보기: `node scripts/replay.mjs ../cache 8798 --next-week` 로 저장한 응답을 다시 내주는 서버를 띄우고, `GENRANK_BASE=http://127.0.0.1:8798` 로 `wrangler dev` 를 띄운다.
 
@@ -191,7 +211,7 @@ npm test
 
 휴대폰 한 줄 배치가 기본이고(`public/static/site.css` 는 폭 700px 이상일 때만 옆으로 늘린다), 폭 360·390·412px 에서 창 없는 브라우저로 실제로 쟀다. 값은 `scripts/phone.py` 가 쓴 것이고 손으로 적은 숫자는 없다. 쪽마다의 표는 [docs/phone.md](docs/phone.md), 원본 값은 `docs/phone.json`.
 
-| 폭 | 가로 넘침(11쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
+| 폭 | 가로 넘침(13쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
 |---|---|---|---|---|---|---|---|
 | 360px | 없음 | 0 | 25.2px | 22.68px | 11.34px | 48px | 16px |
 | 390px | 없음 | 0 | 27.3px | 24.57px | 12.285px | 48px | 16px |
@@ -205,11 +225,15 @@ npm test
 |---|---|---|
 | ![진료과 쪽](docs/shots/category-390.png) | ![병원 쪽](docs/shots/clinic-390.png) | ![빈 결과](docs/shots/empty-390.png) |
 
+| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px |
+|---|---|
+| ![받은 답 확인](docs/shots/check-390.png) | ![예시 결과](docs/shots/check-result-390.png) |
+
 이 서비스를 위해 정한 것:
 
 - **건물 한 채**: 질문 하나가 건물 한 채고 AI가 부른 병원이 층 하나다. 층마다 간판, 그 아래 창. 창 하나가 그 과 전문의 한 명이고 불 켜진 창(노랑 `#ffc94d`)이 등록된 전문의, 꺼진 창 셋이 0명이다. 숫자를 읽기 전에 불빛으로 먼저 보인다.
 - **간판 글자 비율**: 「진료과목 피부과」 글자는 이름 글자의 정확히 절반(`.sign__jr{font-size:.5em}`)이다. 의료법 시행규칙 제42조의 「2분의 1 이내」를 화면 비율로 그대로 옮겼다. 이름이 길면 글자를 줄여 한 줄에 담는다(`.sign--l`, `.sign--xl`).
-- **순서**: 첫 화면은 고르기(지역·진료과) → 이번 주에 센 숫자 → 진료과 줄. 질문 쪽은 한 줄 결론(몇 곳 중 몇 곳) → 출처와 측정 주 → 걸러 보기 → 층 → 가까운 전문의 → 다음 주에 다시 볼 것 → 간판 읽는 법. 전화 단추는 층마다 가장 넓고 짙은 단추 하나다.
+- **순서**: 첫 화면은 고르기(지역·진료과) → 받은 답 확인으로 가는 줄 → 이번 주에 센 숫자 → 진료과 줄. 질문 쪽은 한 줄 결론(몇 곳 중 몇 곳) → 출처와 측정 주 → 걸러 보기 → 층 → 가까운 전문의 → 다음 주에 다시 볼 것 → 간판 읽는 법. 전화 단추는 층마다 가장 넓고 짙은 단추 하나다.
 - **색 여섯 가지**(`:root`): 벽 `#d8d2c4`, 글자 `#1c1b19`, 간판 초록 `#0f3d2e`, 틀 `#191a1d`, 불빛 `#ffc94d`, 강조 빨강 `#a12b1f`. 그라데이션·유리 상자·이모지는 쓰지 않는다. 글자 대비(WCAG): 본문 11.4:1, 보조 글자 6.2:1, 간판 글자 11.6:1, 링크 8.1:1, 강조 4.8:1, 초록 단추의 흰 글자 12.2:1.
 - **글자**: 본문 16px(아이폰에서 고르기 상자를 눌러도 화면이 확대되지 않는 크기), 제목은 `clamp(25px, 7vw, 38px)`, 설명 글은 13px 이상, 측정 주 꼬리표가 12px 다. 11px 는 층 번호판과 간판의 작은 글씨(이름 글자의 절반)에만 쓴다. 한글은 낱말에서 끊는다(`word-break: keep-all`).
 - **누르는 곳**: 단추·걸러 보기·차림표 모두 높이 44px 이상(`min-height:44px`), 고르기 상자 48px. 목록 줄은 줄 전체가 누르는 곳이고 줄 끝의 GenRank.com 링크도 줄 높이만큼이다.
@@ -217,13 +241,14 @@ npm test
 
 ## 시험
 
-`npm test` (Node 내장 시험기, 바깥 호출 없음). 54개.
+`npm test` (Node 내장 시험기, 바깥 호출 없음). 64개.
 
 - `test/match.test.mjs` 이름 맞추기 규칙(잘못 맞추면 안 되는 경우 포함)
 - `test/snapshot.test.mjs` 응답 → 화면용 기록, 집계
+- `test/paste.test.mjs` 받은 답에서 이름 뽑기(이름이 아닌 말 버리기), 열쇠로 고른 후보만 견줘도 통째로 견준 것과 같은지, 조각 글에서 줄 꺼내기
 - `test/refresh.test.mjs` 주간 갱신: 새 주 판단, 한도 남기기, 오류 뒤 쉬기, 키를 저장하지 않음(SQLite 로 실제 저장소 코드 실행)
 - `test/render.test.mjs` 간판·창문·층, 이스케이프, API 호출부의 키 다루기
-- `test/site.test.mjs` 지어낸 자료로 만든 작은 사이트에서 주소마다 쪽을 그려 본다(제목·설명·공유 그림·GenRank.com 링크·측정 주, 빈 결과, 404·405·500, sitemap·robots)
+- `test/site.test.mjs` 지어낸 자료로 만든 작은 사이트에서 주소마다 쪽을 그려 본다(제목·설명·공유 그림·GenRank.com 링크·측정 주, 받은 답 확인, 빈 결과, 404·405·500, sitemap·robots)
 - `test/real.test.mjs` 실제 스냅샷으로 질문 646쪽·진료과 11쪽·지역 81쪽을 모두 그려 본다(스냅샷이 없으면 건너뜀)
 
 ## 폴더
@@ -232,10 +257,11 @@ npm test
 src/index.js      Worker 입구(fetch, scheduled) · src/app.js 주소 나누기
 src/render.js     쪽 그리기 · src/html.js 이스케이프
 src/match.js      이름 맞추기 · src/snapshot.js 응답 → 기록·집계 · src/subjects.js 진료과·AI·지역 표
+src/paste.js      받은 답에서 병원 이름 뽑기, 열쇠로 후보 줄 고르기(/check)
 src/upstream.js   GenRank.com API 호출 · src/refresh.js 주간 갱신 · src/store.js, src/sqlstore.js 저장소
 src/data.js       저장한 자료 읽기(정적 스냅샷 + 갱신분)
 public/static/    화면 CSS·JS · public/og/ 공유 그림 · public/data/reg, near 등록 자료
-scripts/          build_registry.py(등록 자료), snapshot.mjs(스냅샷), og.py(공유 그림), phone.py(휴대폰 실측), facts.mjs, sample.mjs, replay.mjs
+scripts/          build_registry.py(등록 자료), keys.mjs(맞추기용 열쇠), snapshot.mjs(스냅샷), og.py(공유 그림), phone.py(휴대폰 실측), facts.mjs, sample.mjs, replay.mjs
 docs/             facts.md(센 숫자), phone.md·phone.json·shots/(휴대폰 실측)
 ```
 

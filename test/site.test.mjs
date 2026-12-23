@@ -148,9 +148,57 @@ test('robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있�
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); assert.match(r.res.headers.get('content-type'), /xml/); sm += r.text; }
   const n = Object.keys(site.index.leaves).length + site.files['regions.json'].length + Object.keys(site.index.qs).length + site.files['ids.json'].length;
-  assert.equal(sm.match(/<loc>/g).length, 3 + n);
+  assert.equal(sm.match(/<loc>/g).length, 4 + n);                    // 첫 화면·자료와 방법·이름으로 찾기·받은 답 확인
+  assert.ok(sm.includes('<loc>https://ganpan.example/check</loc>'));
   assert.ok(sm.includes(`<loc>https://ganpan.example/q/${D}--seoul-gangnam</loc>`)); assert.ok(sm.includes('<loc>https://ganpan.example/h/aaaaaaaaaa01</loc>'));
   assert.equal((await get('/sitemap-h-g.xml')).res.status, 404);
+});
+
+test('받은 답 확인: 붙여 넣은 글의 병원을 등록 자료와 맞대고, 이번 주 측정에서도 불린 곳인지 알려 준다', async () => {
+  const form = await get('/check');
+  assert.equal(form.res.status, 200); checkHead(form.text, '/check');
+  assert.match(form.text, /<form class="pick pick--check" action="\/check#res" method="post">/);
+  assert.match(form.text, /<textarea name="text"[^>]*maxlength="6000"[^>]*required/);
+  assert.match(form.text, /<option value="seoul\.0" selected>서울 강남구<\/option>/);
+  assert.doesNotMatch(form.text, /name="robots"/); assert.equal(floors(form.text), 0);
+  assert.match((await get('/')).text, /<a href="\/check">받은 답을 붙여 넣어 간판으로 읽기<\/a>/);   // 첫 화면에서 바로 들어간다
+
+  site.mem['/data/reg/dups.json'] = [];        // 전국에 둘 이상 있는 본이름 목록(시험 자료에는 겹치는 이름이 없다)
+  const post = (fields, init = {}) => get('/check', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(init.headers || {}) }, body: new URLSearchParams(fields).toString() });
+  const text = ['강남 피부과를 찾으신다면 아래 병원을 참고하세요.', '1. **가람피부과의원** – 역삼역 근처', '2. 미금나래피부과는 미금동에 있습니다.', '3. 더나인피부과 (역삼점)',
+    '4. 어디에도없는피부과', '유명한 피부과 전문의가 있는 대학병원도 고려해 보세요. <script>alert(1)</script>'].join('\n');
+  const r = await post({ sgg: 'seoul.0', leaf: D, text });
+  assert.equal(r.res.status, 200); assert.equal(r.res.headers.get('cache-control'), 'no-store');
+  assert.match(r.text, /<meta name="robots" content="noindex">/);
+  assert.equal(floors(r.text), 3);                                 // 가람피부과의원, 미금나래의원(글에는 「미금나래피부과」), 더나인피부과의원
+  assert.match(r.text, /글에서 읽은 병원 이름 4개 중 서울 강남구 등록 자료와 맞은 <b>3곳<\/b> 가운데 <b class="hl">1곳<\/b>은 등록 자료에 피부과 전문의가 없습니다/);
+  assert.match(r.text, /붙여 넣은 글의 이름: 미금나래피부과 — 등록 이름에는 「피부과」가 없습니다/);
+  assert.match(r.text, /sign--jr[\s\S]*?진료과목 <b>피부과<\/b>/);
+  // 이번 주 측정에서도 불린 병원에는 GenRank.com 질문 쪽 링크와 측정 주가 붙고, 아닌 병원은 그렇다고 적는다
+  assert.match(r.text, /맞은 3곳 중 <b>1곳<\/b>은 이번 주 측정\(질문 4개\)에서도 AI가 부른 병원/);
+  assert.match(r.text, /이번 주 측정에서도 AI가 부른 병원: 질문 <b>1개<\/b>, 「강남구 피부과 추천」에서는 AI 6곳 중 1곳\s+<a class="src" href="https:\/\/www\.genrank\.com\/ko-kr\/q\/services-health-dermatology--seoul-gangnam"[^>]*>GenRank\.com에서 보기<\/a> <span class="wk">2026년 12월 20일 주<\/span>/);
+  assert.equal((r.text.match(/내가 받은 답에만 나온 곳입니다/g) || []).length, 2);
+  assert.match(r.text, /href="\/h\/aaaaaaaaaa01"/); assert.doesNotMatch(r.text, /href="\/h\/aaaaaaaaaa07"/);   // 병원 쪽은 이번 주 측정에 있는 곳만 있다
+  // 못 찾은 이름은 따로, 이름이 아닌 말(「강남 피부과」「대학병원」)은 세지 않는다
+  assert.match(r.text, /서울 강남구 등록 자료에서 찾지 못함 1/); assert.match(r.text, /<a href="\/find\?sgg=seoul\.0&amp;leaf=services-health-dermatology&amp;q=[^"]+">어디에도없는피부과<\/a>/);
+  assert.doesNotMatch(r.text, /대학병원<\/a>|강남피부과/);
+  // 붙여 넣은 글은 글상자에 그대로 돌려주되 태그로 읽히지 않는다
+  assert.ok(r.text.includes('&lt;script&gt;alert(1)&lt;/script&gt;')); assert.ok(!r.text.includes('<script>alert(1)'));
+  assert.match(r.text, /data-save="aaaaaaaaaa05"/); assert.match(r.text, /data-copy="안녕하세요/);
+
+  // 다른 진료과로 보면 같은 글도 결과가 달라진다
+  const p2 = await post({ sgg: 'seoul.0', leaf: 'services-health-plastic-surgery', text: '다솜성형외과, 가람피부과의원' });
+  assert.equal(floors(p2.text), 2); assert.match(p2.text, /가운데 <b class="hl">1곳<\/b>은 등록 자료에 성형외과 전문의가 없습니다/);
+  // 이름이 없는 글, 너무 긴 글, 없는 시군구, 다른 주소
+  const none = await post({ sgg: 'seoul.0', leaf: D, text: '피부과는 여러 곳을 비교해 보세요.' });
+  assert.equal(floors(none.text), 0); assert.match(none.text, /글에서 병원 이름을 찾지 못했습니다/);
+  assert.equal((await post({ sgg: 'seoul.0', leaf: D, text: '가'.repeat(5000) })).res.status, 413);
+  assert.equal((await post({ sgg: 'nowhere.9', leaf: D, text: '가람피부과의원' })).res.status, 400);
+  assert.equal((await get('/find', { method: 'POST', body: 'x' })).res.status, 405);
+  // 예시: 이번 주 측정에서 AI가 부른 이름으로 채운 글
+  const ex = await get('/check?ex=1');
+  assert.equal(ex.res.status, 200); assert.match(ex.text, /예시입니다\. 이번 주 측정에서 「강남 피부과 추천해 줘」에 AI가 많이 부른 이름/);
+  assert.equal(floors(ex.text), 2); assert.match(ex.text, /<meta name="robots" content="noindex">/);
 });
 
 test('관리용 갱신 주소는 토큰 없이는 열리지 않는다', async () => {

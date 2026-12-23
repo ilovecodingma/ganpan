@@ -134,7 +134,7 @@ test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모�
   assert.equal(maps.length, 17);
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); sm += r.text; }
-  assert.equal(sm.match(/<loc>/g).length, 3 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
+  assert.equal(sm.match(/<loc>/g).length, 4 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
   assert.ok(sm.includes('<loc>https://ganpan.example/q/services-health-dermatology--seoul-gangnam</loc>'));
 });
 
