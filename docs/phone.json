@@ -381,13 +381,13 @@
    "x": 80
   },
   "btn": {
-   "w": 246,
+   "w": 161,
    "h": 48,
-   "x": 80
+   "x": 16
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 561.84375
+  "firstFloorTop": 621.4375
  },
  "clinic@360": {
   "viewport": 360,
@@ -417,6 +417,43 @@
   "bodyFont": 16,
   "facts": null,
   "firstFloorTop": 0
+ },
+ "building@360": {
+  "viewport": 360,
+  "scrollWidth": 360,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 328,
+   "h": 61,
+   "x": 16
+  },
+  "h1Font": 25.2,
+  "sign": {
+   "w": 246,
+   "h": 70,
+   "x": 80
+  },
+  "signName": 22.68,
+  "signSmall": 11.34,
+  "firstFloor": {
+   "w": 316,
+   "h": 386,
+   "x": 22
+  },
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 80
+  },
+  "btn": {
+   "w": 328,
+   "h": 44,
+   "x": 16
+  },
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 536.84375
  },
  "home@390": {
   "viewport": 390,
@@ -800,13 +837,13 @@
    "x": 80
   },
   "btn": {
-   "w": 276,
+   "w": 176,
    "h": 48,
-   "x": 80
+   "x": 16
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 568.5625
+  "firstFloorTop": 628.15625
  },
  "clinic@390": {
   "viewport": 390,
@@ -836,6 +873,43 @@
   "bodyFont": 16,
   "facts": null,
   "firstFloorTop": 0
+ },
+ "building@390": {
+  "viewport": 390,
+  "scrollWidth": 390,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 358,
+   "h": 67,
+   "x": 16
+  },
+  "h1Font": 27.3,
+  "sign": {
+   "w": 276,
+   "h": 73,
+   "x": 80
+  },
+  "signName": 24.57,
+  "signSmall": 12.285,
+  "firstFloor": {
+   "w": 346,
+   "h": 369,
+   "x": 22
+  },
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 80
+  },
+  "btn": {
+   "w": 166,
+   "h": 48,
+   "x": 16
+  },
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 493.5625
  },
  "home@412": {
   "viewport": 412,
@@ -1219,13 +1293,13 @@
    "x": 80
   },
   "btn": {
-   "w": 298,
+   "w": 187,
    "h": 48,
-   "x": 80
+   "x": 16
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 545.34375
+  "firstFloorTop": 604.9375
  },
  "clinic@412": {
   "viewport": 412,
@@ -1255,5 +1329,42 @@
   "bodyFont": 16,
   "facts": null,
   "firstFloorTop": 0
+ },
+ "building@412": {
+  "viewport": 412,
+  "scrollWidth": 412,
+  "overflowing": 0,
+  "smallTargets": 0,
+  "h1": {
+   "w": 380,
+   "h": 70,
+   "x": 16
+  },
+  "h1Font": 28.84,
+  "sign": {
+   "w": 298,
+   "h": 76,
+   "x": 80
+  },
+  "signName": 25.956,
+  "signSmall": 12.978,
+  "firstFloor": {
+   "w": 368,
+   "h": 371,
+   "x": 22
+  },
+  "window": {
+   "w": 20,
+   "h": 24,
+   "x": 80
+  },
+  "btn": {
+   "w": 177,
+   "h": 48,
+   "x": 16
+  },
+  "bodyFont": 16,
+  "facts": 15,
+  "firstFloorTop": 470.34375
  }
 }

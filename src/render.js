@@ -2,7 +2,9 @@
 import { html, raw, num, pct, weekLabel, monthLabel } from './html.js';
 import { LEAVES, LEAF_KEYS, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
 import { specialists, signHasSubject, signSubjects, isAltKind, judge, signLabel } from './snapshot.js';
-import { shortAddr as hereAddr, distanceLabel as hereDist, HERE_FAR } from './here.js';
+import { shortAddr as hereAddr, distanceLabel as hereDist, bid as hereBid, addrKey, HERE_FAR } from './here.js';
+
+export { hereAddr };
 import { remindAt } from './ics.js';
 
 export const SITE = '간판의 작은 글씨';
@@ -10,7 +12,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '14';
+const ASSET_V = '15';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -368,7 +370,7 @@ ${actions(row, leafKey, ctx.from)}
 <section aria-labelledby="reg-h"><h2 class="h2" id="reg-h">등록 자료</h2>
 <dl class="dl">
 <dt>등록 이름</dt><dd>${row[1]} (${row[2]})</dd>
-<dt>주소</dt><dd>${row[4]}</dd>
+<dt>주소</dt><dd>${row[4]}${row[11] && row[12] && addrKey(row[4]) ? html` <a class="nb" href="/b/${hereBid(addrKey(row[4]))}">같은 건물의 병·의원 보기</a>` : ''}</dd>
 ${row[5] ? html`<dt>전화</dt><dd>${row[5]}</dd>` : ''}
 ${openedText(row[6]) ? html`<dt>개설</dt><dd>${openedText(row[6]).replace(' 개설', '')}</dd>` : ''}
 <dt>의사</dt><dd>${doctorsText(row) || '등록 값 없음'}</dd>
@@ -472,30 +474,40 @@ export function hereBody(o) {
   const mine = o.state === 'mine';
   const where = b0 ? html`<b>${hereAddr(b0.key)}</b>${b0.name ? ` ${b0.name}` : ''}` : '';
   const said = { nopos: '위치를 받지 못해 예시를 보여 드립니다.', out: '우리나라 밖의 위치라 예시를 보여 드립니다.' }[o.state] || '';
+  const bldg = o.state === 'bldg';   // 건물 쪽(/b/{번호}): 위치 없이 건물 하나를 바로 연다
+  const link = b0 ? `/b/${hereBid(b0.key)}` : '';
+  // 남에게 보낼 한 줄: 건물 이름, 센 수, 이 건물 쪽 주소
+  const tell = b0 ? `${hereAddr(b0.key)}${b0.name ? ` ${b0.name}` : ''}: 등록된 병·의원 ${b0.total}곳 가운데 이번 주에 AI가 부른 곳은 ${t.ai}곳. 층마다 간판 보기 ${o.origin || ''}${link}` : '';
   return html`
-<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › 지금 서 있는 건물</nav>
+${bldg ? html`<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › <a href="/here">지금 서 있는 건물</a> › ${hereAddr(b0.key)}</nav>
+<h1 class="h1">${hereAddr(b0.key)}${b0.name ? ` ${b0.name}` : ''}, <span class="nb">층마다 간판</span></h1>`
+    : html`<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › 지금 서 있는 건물</nav>
 <h1 class="h1">지금 서 있는 건물의 <span class="nb">간판 다시 읽기</span></h1>
 <form class="here" action="/here" method="post" data-here>
 <input type="hidden" name="lat" value=""><input type="hidden" name="lng" value="">
 <button class="btn btn--go" type="submit">${mine ? '지금 자리에서 다시 찾기' : '내 위치로 보기'}</button>
 <span class="geo__st" role="status" aria-live="polite">${said}</span>
 </form>
-<p class="fine">위치는 가장 가까운 병원 건물을 찾는 데만 쓰고 저장하지 않습니다. 주소창에도 남지 않습니다.</p>
-${b0 ? html`<p class="lead">${mine
-    ? (b0.d < 15 ? html`지금 서 있는 곳은 ${where} 앞입니다.` : html`가장 가까운 병원 건물은 ${where}, 여기서 <b>${hereDist(b0.d)}</b>입니다.`)
-    : html`예시로 고른 자리(${o.exLabel})에서 가장 가까운 병원 건물은 ${where}입니다.`}
+<p class="fine">위치는 가장 가까운 병원 건물을 찾는 데만 쓰고 저장하지 않습니다. 주소창에도 남지 않습니다.</p>`}
+${b0 ? html`<p class="lead">${bldg ? '등록 주소가 같은 병·의원을 층 순서대로 세웠습니다.'
+    : mine
+      ? (b0.d < 15 ? html`지금 서 있는 곳은 ${where} 앞입니다.` : html`가장 가까운 병원 건물은 ${where}, 여기서 <b>${hereDist(b0.d)}</b>입니다.`)
+      : html`예시로 고른 자리(${o.exLabel})에서 가장 가까운 병원 건물은 ${where}입니다.`}
  ${b0.total === 1
     ? html`이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 ${t.ai ? '부른' : '부르지 않은'} 곳입니다.`
     : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 ${t.ai ? html`<b>${t.ai}곳</b>,` : html`<b>없고</b>,`} 간판에 작은 글씨 「진료과목」이 붙는 의원은 ${t.jr ? html`<b class="hl">${t.jr}곳</b>입니다.` : '없습니다.'}`}</p>
 <p class="meta">AI 답 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> 질문 ${num(o.qCount)}개 · 등록 자료 ${monthLabel(o.regMonth)}</p>
+<div class="act act--b"><button class="btn" type="button" data-copy="${tell}">이 건물 알리기(글 복사)</button>
+${bldg ? html`<a class="btn" href="/here">내가 서 있는 건물 보기</a>` : html`<a class="btn" href="${link}">이 건물만 따로 열기</a>`}</div>
 ${hereBldg(b0, o)}
 <p class="fine">층은 등록 주소에 적힌 층·호수대로 놓았습니다. 간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 과목을 가리지 않고 등록된 전문의 한 명, 꺼진 창 셋은 0명. 한의원과 치과는 의과 전문의 자료와 견주지 않아 창을 그리지 않았습니다.</p>
 ${o.list.length > 1 ? html`<section class="side" aria-labelledby="side-h"><h2 class="h2" id="side-h">옆 건물</h2>
-<p class="fine">휴대폰이 알려 주는 위치는 수십 미터 어긋날 수 있습니다. 서 있는 건물이 위에 없으면 여기서 찾으세요.</p>
+<p class="fine">${bldg ? '이 건물에서 250m 안에 있는 병원 건물입니다.' : '휴대폰이 알려 주는 위치는 수십 미터 어긋날 수 있습니다. 서 있는 건물이 위에 없으면 여기서 찾으세요.'}</p>
 ${o.list.slice(1).map((b) => {
     const s = hereTally(b, o.called);
     return html`<details class="side__b"><summary><b>${hereAddr(b.key)}</b>${b.name ? ` ${b.name}` : ''} <span class="side__m">${hereDist(b.d)} · 병·의원 ${b.total}곳 · AI가 부른 곳 ${s.ai}곳</span></summary>
-${hereBldg(b, o)}</details>`;
+${hereBldg(b, o)}
+<p class="fine"><a href="/b/${hereBid(b.key)}">${hereAddr(b.key)}${b.name ? ` ${b.name}` : ''}만 따로 열기</a></p></details>`;
   })}</section>` : ''}`
     : html`<div class="empty"><p class="empty__t">${mine ? `여기서 ${HERE_FAR}m 안에 등록된 병·의원이 없습니다.` : '예시 자리의 자료를 읽지 못했습니다.'}</p>
 <p><a href="/">지역과 진료과로 보기</a> · <a href="/find">병원 이름으로 찾기</a></p></div>`}

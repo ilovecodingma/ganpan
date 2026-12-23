@@ -6,8 +6,10 @@
 3) 자리를 옮겨 다시 누르면 다른 건물이 선다
 4) 위치를 허용하지 않으면 그 자리에 까닭과 예시 링크가 뜬다
 5) 예시 쪽(/here)은 위치 없이 건물을 세우고, 옆 건물을 펼칠 수 있다
-6) 휴대폰 폭에서 가로로 넘치지 않고 단추는 44px 이상이다"""
+6) 예시 쪽의 「이 건물만 따로 열기」로 건물 쪽(/b/{번호})이 위치 없이 열리고, 알리는 글에 그 주소가 들어 있다
+7) 휴대폰 폭에서 가로로 넘치지 않고 단추는 44px 이상이다"""
 import os
+import re
 import sys
 BASE = sys.argv[1].rstrip('/')
 if len(sys.argv) > 2:
@@ -88,6 +90,26 @@ with sync_playwright() as p:
     for w in (360, 412):
         pg.set_viewport_size({'width': w, 'height': 780})
         tidy(pg, f'예시 쪽 폭 {w}px')
+
+    # 6) 건물 쪽(/b/{번호}): 예시 쪽의 「이 건물만 따로 열기」로 들어가 같은 건물이 위치 없이 열리는지, 알리는 글에 이 쪽 주소가 들어 있는지
+    pg.set_viewport_size({'width': 390, 'height': 780})
+    n_here = pg.locator('.bldg--here').first.locator('.floor').count()
+    go = pg.locator('.act--b a[href^="/b/"]')
+    check(go.count() == 1, '예시 쪽에 「이 건물만 따로 열기」가 있다')
+    with pg.expect_navigation(wait_until='networkidle'):
+        go.click()
+    path = pg.url.replace(BASE, '')
+    check(bool(re.fullmatch(r'/b/[0-9a-f]{12}', path)), '건물 쪽 주소는 /b/ 뒤 열두 글자 — ' + path)
+    n_b = pg.locator('.bldg--here').first.locator('.floor').count()
+    check(n_b >= n_here and pg.locator('form.here').count() == 0, f'건물 쪽은 위치를 묻지 않고 같은 건물을 세운다(층 {n_b}개)')
+    tell = pg.locator('.act--b [data-copy]').get_attribute('data-copy') or ''
+    check(tell.endswith(path) and '가운데 이번 주에 AI가 부른 곳은' in tell, '알리는 글에 센 수와 이 건물 쪽 주소가 들어 있다')
+    check(pg.locator('link[rel="canonical"]').get_attribute('href').endswith(path), 'canonical 이 건물 쪽 주소다')
+    if SHOTS: pg.screenshot(path=os.path.join(SHOTS, 'building-390.png'))
+    tidy(pg, '건물 쪽')
+    for w in (360, 412):
+        pg.set_viewport_size({'width': w, 'height': 780})
+        tidy(pg, f'건물 쪽 폭 {w}px')
     ctx.close()
 
     # 4) 위치를 허용하지 않을 때

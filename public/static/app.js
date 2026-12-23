@@ -56,7 +56,7 @@
     // 복사가 막힌 브라우저에서는 문장을 단추 아래에 펼쳐 고른 채로 보여 준다
     var fail = function () {
       var box = btn.parentNode.querySelector('.copybox');
-      if (!box) { box = document.createElement('textarea'); box.className = 'copybox'; box.readOnly = true; box.rows = 3; box.setAttribute('aria-label', '전화로 물을 말'); btn.parentNode.appendChild(box); }
+      if (!box) { box = document.createElement('textarea'); box.className = 'copybox'; box.readOnly = true; box.rows = 3; box.setAttribute('aria-label', '복사할 글'); btn.parentNode.appendChild(box); }
       box.value = text; box.focus(); box.select();
       flash(btn, '아래에서 복사');
     };

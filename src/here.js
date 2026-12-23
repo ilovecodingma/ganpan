@@ -2,6 +2,7 @@
 // 등록 자료 행의 주소 「서울특별시 강남구 테헤란로 123, 5층 501호 (역삼동, ○○빌딩)」에서 쉼표 앞이 건물이고 뒤가 층·호수다.
 // 좌표는 등록 자료의 [11] 경도, [12] 위도. 격자 조각(public/data/grid)은 scripts/grid.mjs 가 같은 cellOf 로 만든다.
 
+export const HERE_FLOORS_PAGE = 40;   // 건물 쪽(/b/{번호})에 그리는 층 수
 export const CELL_LAT = 0.01;     // 한 칸의 높이: 약 1.1km
 export const CELL_LNG = 0.0125;   // 한 칸의 너비: 약 1.1km(북위 36도쯤)
 export const HERE_NEAR = 250;     // 「옆 건물」로 함께 보여 주는 거리(m)
@@ -119,9 +120,7 @@ export function buildingsNear(rows, lat, lng, o = {}) {
     const d = Math.round(Math.sqrt(dx * dx + dy * dy));
     if (d > far || seen.has(r[0])) continue;
     seen.add(r[0]);
-    const addr = String(r[4] || '');
-    const c = addr.indexOf(',');
-    const key = (c < 0 ? splitAddr(addr).key : addr.slice(0, c)).replace(/\s+/g, ' ').trim();
+    const key = addrKey(r[4]);
     if (!key) continue;
     let b = map.get(key);
     if (!b) { b = { key, d, rows: [] }; map.set(key, b); }
@@ -130,17 +129,75 @@ export function buildingsNear(rows, lat, lng, o = {}) {
   }
   const list = [...map.values()].sort((p, q) => p.d - q.d || (p.key < q.key ? -1 : 1));
   if (!list.length) return [];
-  return [list[0], ...list.slice(1).filter((b) => b.d <= near).slice(0, side)].map((b) => {
-    const names = new Map();
-    const floors = b.rows.map((row) => {
-      const a = splitAddr(row[4]);
-      if (a.name) names.set(a.name, (names.get(a.name) || 0) + 1);
-      return { row, ...floorOf(a.detail) };
-    }).sort((p, q) => (q.top ?? -99) - (p.top ?? -99) || (p.row[1] < q.row[1] ? -1 : 1));
-    // 건물 이름은 가장 여러 곳이 적은 것으로
-    const name = [...names.entries()].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).map((e) => e[0])[0] || '';
-    return { key: b.key, name, d: b.d, total: floors.length, floors: floors.slice(0, cap) };
-  });
+  return [list[0], ...list.slice(1).filter((b) => b.d <= near).slice(0, side)].map((b) => shape(b.key, b.rows, b.d, cap));
+}
+
+/** 건물을 묶는 열쇠: 등록 주소에서 첫 쉼표 앞(도로명 주소). 빈칸은 하나로 줄인다 */
+export function addrKey(addr) {
+  const s = String(addr || '');
+  const c = s.indexOf(',');
+  return (c < 0 ? splitAddr(s).key : s.slice(0, c)).replace(/\s+/g, ' ').trim();
+}
+
+/** 건물 주소(열쇠)로 만든 열두 글자 번호. 건물 쪽 주소 /b/{번호} 에 쓴다. 같은 주소면 언제나 같은 번호가 나온다(FNV-1a 두 번) */
+export function bid(key) {
+  const h = (seed) => {
+    let x = seed >>> 0;
+    for (let i = 0; i < key.length; i++) { x ^= key.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
+    return x.toString(16).padStart(8, '0');
+  };
+  return (h(2166136261) + h(0x9747b28c)).slice(0, 12);
+}
+
+/** 한 건물의 행들을 층 순서로 놓는다: 높은 층부터, 층을 읽지 못한 곳은 맨 아래. 건물 이름은 가장 여러 곳이 적은 것 */
+function shape(key, rows, d, cap) {
+  const names = new Map();
+  const floors = rows.map((row) => {
+    const a = splitAddr(row[4]);
+    if (a.name) names.set(a.name, (names.get(a.name) || 0) + 1);
+    return { row, ...floorOf(a.detail) };
+  }).sort((p, q) => (q.top ?? -99) - (p.top ?? -99) || (p.row[1] < q.row[1] ? -1 : 1));
+  const name = [...names.entries()].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1)).map((e) => e[0])[0] || '';
+  return { key, name, d, total: floors.length, floors: floors.slice(0, cap) };
+}
+
+const hasXY = (r) => typeof r[11] === 'number' && typeof r[12] === 'number' && !!r[11] && !!r[12];
+
+/** 번호로 건물 한 채를 찾는다: 격자 칸에서 읽은 행 가운데 주소 열쇠의 번호가 같은 곳들. 없으면 null. lat·lng 는 옆 건물을 찾을 자리 */
+export function buildingOf(rows, id, cap = HERE_FLOORS_PAGE) {
+  const seen = new Set(); const own = []; let key = '';
+  for (const r of rows) {
+    if (!hasXY(r) || seen.has(r[0])) continue;
+    const k = addrKey(r[4]);
+    if (!k || bid(k) !== id) continue;
+    seen.add(r[0]); own.push(r); key = k;
+  }
+  if (!own.length) return null;
+  return { ...shape(key, own, 0, cap), lat: own[0][12], lng: own[0][11] };
+}
+
+/**
+ * 등록 자료 전체로 건물 번호표를 만든다(scripts/grid.mjs): 번호 → 그 건물의 행이 든 격자 칸들.
+ * shards 는 번호 앞 두 글자로 나눈 묶음 {'3f': {번호: [[위도 칸, 경도 칸], …]}}, called 는 AI가 부른 곳이 든 건물 번호(차례대로).
+ * 다른 주소가 같은 번호를 받으면 멈춘다.
+ */
+export function buildingIndex(rows, called = new Set()) {
+  const cells = new Map(); const keys = new Map(); const hit = new Set();
+  for (const r of rows) {
+    if (!hasXY(r)) continue;
+    const k = addrKey(r[4]);
+    if (!k) continue;
+    const id = bid(k);
+    if (keys.has(id) && keys.get(id) !== k) throw new Error(`건물 번호가 겹칩니다: ${k} / ${keys.get(id)}`);
+    keys.set(id, k);
+    let s = cells.get(id);
+    if (!s) { s = new Set(); cells.set(id, s); }
+    s.add(cellOf(r[12], r[11]).join('/'));
+    if (called.has(r[0])) hit.add(id);
+  }
+  const shards = {};
+  for (const [id, set] of cells) (shards[id.slice(0, 2)] || (shards[id.slice(0, 2)] = {}))[id] = [...set].sort().map((c) => c.split('/').map(Number));
+  return { shards, count: cells.size, called: [...hit].sort() };
 }
 
 /** 거리를 글로: 「바로 앞」 · 「약 40m」 · 「약 320m」 */

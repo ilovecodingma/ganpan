@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, regIndex } from './lib.mjs';
-import { cellOf, buildingStats } from '../src/here.js';
+import { cellOf, buildingStats, buildingIndex } from '../src/here.js';
 
 const index = regIndex();
 const out = path.join(DATA, 'grid');
@@ -41,9 +41,18 @@ console.log('격자', cells.size, '칸, 기관', rows, '곳(좌표 없는', skip
 
 // 건물로 묶어 센 숫자: 스냅샷에서 AI가 부른 병원이 어느 건물에 들어 있는지(/here 맨 아래와 docs/facts.md 에 적는다)
 const calledPath = path.join(DATA, 'snap', 'called.json');
-if (fs.existsSync(calledPath)) {
+const called = fs.existsSync(calledPath) ? new Set(Object.keys(JSON.parse(fs.readFileSync(calledPath, 'utf8')).m)) : null;
+if (called) {
   const snap = JSON.parse(fs.readFileSync(path.join(DATA, 'snap', 'index.json'), 'utf8'));
-  const s = { week: snap.week, regMonth: index.month, ...buildingStats(all, new Set(Object.keys(JSON.parse(fs.readFileSync(calledPath, 'utf8')).m))) };
+  const s = { week: snap.week, regMonth: index.month, ...buildingStats(all, called) };
   fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(s));
   console.log('건물', s.buildings, '채, AI가 부른 곳이 든 건물', s.withAi, '채에 병·의원', s.inAi, '곳, 그 가운데 부르지 않은 곳', s.notAi, '곳');
 }
+
+// 건물 번호표: 건물 쪽(/b/{번호})이 번호 하나로 그 건물의 격자 칸을 찾는다. 번호 앞 두 글자로 나눈 묶음 grid/b/{두 글자}.json,
+// AI가 부른 곳이 든 건물 번호는 grid/called-b.json (sitemap 에 싣는다)
+const bi = buildingIndex(all, called || new Set());
+fs.mkdirSync(path.join(out, 'b'), { recursive: true });
+for (const [k, v] of Object.entries(bi.shards)) fs.writeFileSync(path.join(out, 'b', k + '.json'), JSON.stringify(v));
+fs.writeFileSync(path.join(out, 'called-b.json'), JSON.stringify(bi.called));
+console.log('건물 번호', bi.count, '개(묶음', Object.keys(bi.shards).length, '개), AI가 부른 곳이 든 건물', bi.called.length, '채');

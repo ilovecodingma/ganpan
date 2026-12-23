@@ -36,9 +36,12 @@ import re, urllib.request
 _m = re.search(r'href="(/h/[0-9a-f]{12})', urllib.request.urlopen(BASE + PAGES[1][1], timeout=30).read().decode('utf-8'))
 if _m:
     PAGES.append(('clinic', _m.group(1)))
+_b = re.search(r'href="(/b/[0-9a-f]{12})"', urllib.request.urlopen(BASE + '/here', timeout=30).read().decode('utf-8'))
+if _b:
+    PAGES.append(('building', _b.group(1)))
 WIDTHS = [360, 390, 412]
 LABEL = {'home': '첫 화면', 'question': '질문', 'question-zero': '질문(전문의 없는 곳만)', 'category': '진료과', 'region': '지역', 'find': '이름으로 찾기', 'empty': '빈 결과',
-         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원', 'check': '받은 답 확인', 'check-result': '받은 답 확인(예시 결과)', 'quiz': '맞혀 보기', 'here': '지금 서 있는 건물(예시 자리)'}
+         'notfound': '없는 주소', 'about': '자료와 방법', 'my': '내 후보', 'clinic': '병원', 'check': '받은 답 확인', 'check-result': '받은 답 확인(예시 결과)', 'quiz': '맞혀 보기', 'here': '지금 서 있는 건물(예시 자리)', 'building': '건물 한 채'}
 MEASURE = """() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left)}; };
   const fs = (sel) => { const e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };

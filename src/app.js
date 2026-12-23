@@ -8,7 +8,7 @@ import { specialists, judge } from './snapshot.js';
 import { PASTE_MAX, PASTE_BYTES, NAMES_MAX, extractNames, placesOfKeys, pickCandidates, sliceRows, shardKeys, checkNames } from './paste.js';
 import * as R from './render.js';
 import { icsEvent, remindAt } from './ics.js';
-import { cellsNear, buildingsNear, inKorea, HERE_FAR } from './here.js';
+import { cellsNear, buildingsNear, buildingOf, bid, inKorea, HERE_FAR, HERE_SIDE } from './here.js';
 
 const HTML_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
@@ -61,7 +61,7 @@ async function route(request, url, env, origin, ctx) {
 
   const data = new Data(env);
   if (path === '/sitemap.xml') return sitemapIndex(data, origin);
-  const sm = /^\/sitemap-(main|h-[0-9a-f])\.xml$/.exec(path);
+  const sm = /^\/sitemap-(main|b|h-[0-9a-f])\.xml$/.exec(path);
   if (sm) return sitemapPart(data, origin, sm[1]);
   if (path === '/') return home(data, origin);
   if (path === '/go') return go(data, url, origin);
@@ -81,6 +81,7 @@ async function route(request, url, env, origin, ctx) {
   if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)\.ics$/.exec(path))) return questionIcs(data, m[1], origin);
   if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)$/.exec(path))) return question(data, m[1], url, origin);
   if ((m = /^\/h\/([0-9a-f]{12})$/.exec(path))) return clinic(data, m[1], url, origin);
+  if ((m = /^\/b\/([0-9a-f]{12})$/.exec(path))) return building(data, m[1], origin);
   return notFound(origin, path);
 }
 
@@ -403,19 +404,50 @@ async function here(request, data, origin) {
   const [index, regIndex, sum] = await Promise.all([data.index(), data.regIndex(), data.gridSummary()]);
   const cells = await Promise.all(cellsNear(lat, lng, HERE_FAR).map(([a, g]) => data.gridCell(a, g)));
   const list = buildingsNear(cells.flat(), lat, lng);
-  // 이 건물들의 층 가운데 지금 자료(스냅샷 + 주간 갱신분)에서 AI가 부른 곳. 가까운 건물의 높은 층부터 HERE_LOOKUPS 곳은 부른 질문까지 읽는다
-  const called = await data.calledIn(list.flatMap((b) => b.floors.map((f) => f.row[0])));
-  const want = [];
-  for (const b of list) for (const f of b.floors) if (called.has(f.row[0]) && want.length < HERE_LOOKUPS) want.push(f.row[0]);
-  const mentions = await mentionsOf(data, index, want);
-  for (const id of want) if (!mentions[id]) called.delete(id);   // 자세히 읽은 결과가 기준: 불린 질문이 없으면 부른 곳이 아니다
-  const o = { state, list, called, mentions, sum, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: HERE_EX.label };
+  const { called, mentions } = await calledFloors(data, index, list);
+  const o = { state, list, called, mentions, sum, origin, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: HERE_EX.label };
   return page(origin, '/here', {
     title: `지금 서 있는 건물의 병원 간판 | ${R.SITE}`,
     desc: '병원 건물 앞에서 위치만 허용하면 그 건물에 등록된 병·의원을 층마다 세워, 간판의 작은 글씨와 등록 전문의 수, 이번 주 AI가 부른 곳인지를 보여 줍니다.',
     image: '/og/home.png', week: index.week, regMonth: regIndex.month, notes: data.notes, noindex: post, body: R.hereBody(o),
     jsonld: crumbs(origin, [['첫 화면', '/'], ['지금 서 있는 건물', '/here']]),
   }, 200, post ? { 'cache-control': 'no-store' } : {});
+}
+
+/** 건물들의 층 가운데 지금 자료(스냅샷 + 주간 갱신분)에서 AI가 부른 곳. 앞 건물의 높은 층부터 HERE_LOOKUPS 곳은 부른 질문까지 읽는다 */
+async function calledFloors(data, index, list) {
+  const called = await data.calledIn(list.flatMap((b) => b.floors.map((f) => f.row[0])));
+  const want = [];
+  for (const b of list) for (const f of b.floors) if (called.has(f.row[0]) && want.length < HERE_LOOKUPS) want.push(f.row[0]);
+  const mentions = await mentionsOf(data, index, want);
+  for (const id of want) if (!mentions[id]) called.delete(id);   // 자세히 읽은 결과가 기준: 불린 질문이 없으면 부른 곳이 아니다
+  return { called, mentions };
+}
+
+/**
+ * 건물 한 채의 쪽(/b/{번호}). 번호는 등록 주소의 도로명 부분으로 만든 것이라(src/here.js bid) 위치를 묻지 않고 열리고, 남에게 보낼 수 있다.
+ * AI가 부른 곳이 없는 건물은 열리기는 하지만 검색에는 내놓지 않는다(noindex, sitemap 에도 없음).
+ */
+async function building(data, id, origin) {
+  const miss = () => notFound(origin, `/b/${id}`, '이 번호의 건물을 등록 자료에서 찾지 못했습니다.');
+  const cells = await data.bldgCells(id);
+  if (!cells) return miss();
+  const [index, regIndex, sum] = await Promise.all([data.index(), data.regIndex(), data.gridSummary()]);
+  const main = buildingOf((await Promise.all(cells.slice(0, 4).map(([a, g]) => data.gridCell(a, g)))).flat(), id);
+  if (!main) return miss();
+  const around = await Promise.all(cellsNear(main.lat, main.lng, HERE_FAR).map(([a, g]) => data.gridCell(a, g)));
+  const sides = buildingsNear(around.flat(), main.lat, main.lng, { side: HERE_SIDE + 1 }).filter((b) => b.key !== main.key).slice(0, HERE_SIDE);
+  const list = [main, ...sides];
+  const { called, mentions } = await calledFloors(data, index, list);
+  const t = R.hereTally(main, called);
+  const name = `${R.hereAddr(main.key)}${main.name ? ' ' + main.name : ''}`;
+  const o = { state: 'bldg', list, called, mentions, sum, origin, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: '' };
+  return page(origin, `/b/${id}`, {
+    title: `${name} 병·의원 ${main.total}곳의 간판 — 이번 주 AI가 부른 곳 ${t.ai}곳 | ${R.SITE}`,
+    desc: `${name}에 등록된 병·의원 ${main.total}곳을 층 순서대로 세웠습니다. 간판의 작은 글씨 「진료과목」과 등록 전문의 수, ${weekLabel(index.week)}에 AI가 부른 층을 건강보험심사평가원 등록 자료와 GenRank.com 자료로 보여 줍니다.`,
+    image: '/og/home.png', week: index.week, regMonth: regIndex.month, notes: data.notes, noindex: !t.ai, body: R.hereBody(o),
+    jsonld: crumbs(origin, [['첫 화면', '/'], ['지금 서 있는 건물', '/here'], [name, `/b/${id}`]]),
+  });
 }
 
 async function about(data, origin) {
@@ -496,7 +528,7 @@ const HEX = '0123456789abcdef'.split('');
 const XML_HEADERS = { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' };
 async function sitemapIndex(data, origin) {
   const index = await data.index();
-  const names = ['main', ...HEX.map((x) => 'h-' + x)];
+  const names = ['main', 'b', ...HEX.map((x) => 'h-' + x)];
   const body = names.map((n) => `<sitemap><loc>${origin}/sitemap-${n}.xml</loc><lastmod>${index.week}</lastmod></sitemap>`).join('\n');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`, { headers: XML_HEADERS });
 }
@@ -510,6 +542,9 @@ async function sitemapPart(data, origin, name) {
     for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
     for (const r of await data.regions()) parts.push(u(`/r/${r.slug}`, day));
     for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));
+  } else if (name === 'b') {
+    // 건물 쪽은 AI가 부른 곳이 든 건물만 싣는다(나머지 건물 쪽은 열리지만 검색에는 내놓지 않는다)
+    for (const id of await data.calledBuildings()) parts.push(u(`/b/${id}`, day));
   } else {
     const head = name.slice(2);
     for (const id of (await data.small('snap/ids.json')) || []) if (id[0] === head) parts.push(u(`/h/${id}`, day));

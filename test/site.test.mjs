@@ -279,11 +279,12 @@ test('robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있�
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);
   const list = (await get('/sitemap.xml')).text;
   const maps = [...list.matchAll(/<loc>https:\/\/ganpan\.example(\/sitemap-[a-z0-9-]+\.xml)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(maps.length, 17);                                   // 쪽 묶음 하나 + 병원 쪽 열여섯 묶음
+  assert.equal(maps.length, 18);                                   // 쪽 묶음 하나 + 건물 쪽 묶음 하나 + 병원 쪽 열여섯 묶음
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); assert.match(r.res.headers.get('content-type'), /xml/); sm += r.text; }
   const n = Object.keys(site.index.leaves).length + site.files['regions.json'].length + Object.keys(site.index.qs).length + site.files['ids.json'].length;
-  assert.equal(sm.match(/<loc>/g).length, 5 + n);                    // 첫 화면·자료와 방법·이름으로 찾기·받은 답 확인·지금 서 있는 건물
+  assert.equal(sm.match(/<loc>/g).length, 5 + n + site.mem['/data/grid/called-b.json'].length);   // 첫 화면·자료와 방법·이름으로 찾기·받은 답 확인·지금 서 있는 건물 + AI가 부른 곳이 든 건물
+  assert.equal(site.mem['/data/grid/called-b.json'].length, 1);    // 지어낸 자료에서는 가람빌딩 한 채
   assert.ok(sm.includes('<loc>https://ganpan.example/check</loc>'));
   assert.ok(sm.includes(`<loc>https://ganpan.example/q/${D}--seoul-gangnam</loc>`)); assert.ok(sm.includes('<loc>https://ganpan.example/h/aaaaaaaaaa01</loc>'));
   assert.equal((await get('/sitemap-h-g.xml')).res.status, 404);

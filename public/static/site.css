@@ -4,9 +4,10 @@
    순서: 한 줄 결론 → 등록된 곳 중 AI가 부른 수 → 출처와 측정 주 → 걸러 보기 → 층(간판·창·부른 AI·지난 4주에 불린 수·전화) → AI가 부르지 않은 곳 → 이 답은 매주 바뀝니다 → 간판 읽는 법.
    색 여섯: 벽 --wall, 글자 --ink, 간판 초록 --sign, 틀 --frame, 불빛 --lit, 강조 빨강 --hl. 그라데이션·유리 상자·이모지·색 띠 카드는 쓰지 않는다. 대비는 본문 11.4:1, 보조 글자 6.2:1.
    글자: 본문 16px, 제목 clamp(25px,7vw,38px), 설명 13px 이상, 낱말에서 끊기(keep-all). 누르는 곳: 단추·걸러 보기·차림표 높이 44px 이상, 전화 단추는 층마다 가장 넓고 짙은 단추 하나.
-   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 15쪽).
+   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 16쪽).
    첫 화면: 고르기 칸(두 칸 + 단추) → 위치 단추 → 본보기 건물. 폭 390·높이 780 화면에서 첫 간판이 접히기 전에 보여야 한다(scripts/here.py 가 잰다).
-   지금 서 있는 건물(.bldg--here): 질문이 아니라 실제 건물 한 채. 층 번호판(.plate)은 등록 주소의 층, 창 하나는 과목을 가리지 않고 등록된 전문의 한 명.
+   지금 서 있는 건물·건물 쪽(.bldg--here): 질문이 아니라 실제 건물 한 채. 건물 쪽(/b)은 제목이 건물 이름이고 위치 단추 대신 「이 건물 알리기」(.act--b).
+   층: 층 번호판(.plate)은 등록 주소의 층, 창 하나는 과목을 가리지 않고 등록된 전문의 한 명.
    한의원·치과, 의사 수 0, 이름과 전문의 수가 어긋난 곳은 창을 그리지 않는다(.floor--na). AI가 부른 층에는 노란 꼬리표(.who .ai) 하나. */
 :root{--wall:#d8d2c4;--wall2:#cbc4b3;--ink:#1c1b19;--sub:#4a463e;--panel:#fbfaf6;--frame:#191a1d;--sign:#0f3d2e;--lit:#ffc94d;--dark:#2b2e34;--hl:#a12b1f}
 *{box-sizing:border-box}
@@ -77,6 +78,7 @@ main .notice{margin:12px 0}
 .btn--call,.btn--go{background:var(--sign);color:#fff}
 .act .btn{flex:1 1 auto;white-space:nowrap}
 .act .btn--call{flex:1 1 100%}
+.act--b{margin:0 0 12px}
 .copybox{flex:1 1 100%;width:100%;padding:8px;border:2px solid var(--frame);border-radius:3px;background:var(--panel);color:var(--ink);font:inherit;font-size:16px;line-height:1.5}
 .btn--sm{min-height:36px;padding:5px 10px;font-size:13px;margin-right:4px}
 .btn[aria-pressed="true"]{background:var(--lit)}

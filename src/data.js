@@ -120,6 +120,13 @@ export class Data {
     return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
   }
   async regShard(sido, i) { return this.big(`reg/${sido}/${i}.json`); }
+  /** 건물 번호 → 그 건물의 행이 든 격자 칸들(scripts/grid.mjs 의 번호표). 없는 번호면 null */
+  async bldgCells(id) {
+    const s = await this.big(`grid/b/${id.slice(0, 2)}.json`);
+    return s && s[id] ? s[id] : null;
+  }
+  /** AI가 부른 곳이 든 건물 번호들(sitemap 에 싣는다) */
+  async calledBuildings() { return (await this.small('grid/called-b.json')) || []; }
   /** 건물로 묶어 센 숫자(scripts/grid.mjs 가 스냅샷을 만든 주의 값으로 적어 둔다). 없으면 null */
   async gridSummary() { return this.small('grid/summary.json'); }
   /** 좌표 격자 한 칸의 등록 자료 행들(scripts/grid.mjs 가 만든다). 병·의원이 없는 칸은 파일이 없어 빈 배열 */

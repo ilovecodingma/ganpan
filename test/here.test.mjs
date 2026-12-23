@@ -1,7 +1,7 @@
 // 「지금 서 있는 건물」: 주소에서 건물과 층을 읽고, 좌표에서 가까운 건물을 세우고, 쪽으로 그린다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cellOf, cellsNear, inKorea, distance, splitAddr, shortAddr, floorOf, buildingsNear, buildingStats, distanceLabel, HERE_FAR, CELL_LAT } from '../src/here.js';
+import { cellOf, cellsNear, inKorea, distance, splitAddr, shortAddr, floorOf, buildingsNear, buildingStats, buildingOf, buildingIndex, addrKey, bid, distanceLabel, HERE_FAR, CELL_LAT } from '../src/here.js';
 import { signAll, hereBody, hereTally, demoPicks } from '../src/render.js';
 import { handleFetch } from '../src/app.js';
 import { row, miniAssets, HERE_ROWS, HERE_AT } from './helpers.mjs';
@@ -232,4 +232,52 @@ test('건물 쪽 첫 문장: 부른 곳이나 작은 글씨 의원이 없으면 
   const o = { state: 'mine', list: buildingsNear(rows, 37.51, 127.05), called: new Set(), mentions: {}, week: '2026-12-20', regMonth: '2026-09', qCount: 1, exLabel: '' };
   assert.match(String(hereBody(o)), /병·의원 <b>2곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>없고<\/b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 없습니다\./);
   assert.match(String(hereBody({ ...o, called: new Set(['e1']) })), /AI가 부른 곳은 <b>1곳<\/b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 없습니다\./);
+});
+
+test('건물 번호: 같은 도로명 주소면 같은 번호, 번호로 그 건물의 행을 다시 찾는다', () => {
+  assert.equal(addrKey('서울특별시  강남구 시험로 10, 5층 501호 (역삼동, 가람빌딩)'), '서울특별시 강남구 시험로 10');
+  assert.equal(addrKey('서울특별시 강남구 시험로 10 (역삼동)'), '서울특별시 강남구 시험로 10');           // 쉼표가 없으면 괄호 앞까지
+  const id = bid('서울특별시 강남구 시험로 10');
+  assert.match(id, /^[0-9a-f]{12}$/); assert.equal(id, bid(addrKey(HERE_ROWS[0][4]))); assert.notEqual(id, bid('서울특별시 강남구 시험로 20'));
+  const b = buildingOf([...HERE_ROWS, HERE_ROWS[1]], id);                                      // 두 칸에서 겹쳐 와도 한 번만
+  assert.equal(b.key, '서울특별시 강남구 시험로 10'); assert.equal(b.name, '가람빌딩'); assert.equal(b.total, 4);
+  assert.deepEqual(b.floors.map((f) => f.label), ['5F', '3F', '2F', '']); assert.equal(b.lat, HERE_ROWS[0][12]);
+  assert.equal(buildingOf(HERE_ROWS, '000000000000'), null);
+  assert.equal(buildingOf([row('x1', '좌표없는의원', { addr: '서울특별시 강남구 시험로 10, 1층', x: 0, y: 0 })], id), null);   // 좌표가 없는 행은 건물 쪽에 세우지 않는다
+
+  const idx = buildingIndex(HERE_ROWS, new Set(['aaaaaaaaaa01', 'cccccccccc04']));
+  assert.equal(idx.count, 3);
+  assert.deepEqual(idx.shards[id.slice(0, 2)][id], [cellOf(HERE_AT.lat, HERE_AT.lng)]);
+  assert.deepEqual(idx.called, [id, bid('서울특별시 강남구 먼길 1')].sort());
+});
+
+test('/b/{번호}: 위치 없이 건물 한 채를 연다. AI가 부른 곳이 없는 건물은 검색에 내놓지 않는다', async () => {
+  const id = bid('서울특별시 강남구 시험로 10'); const next = bid('서울특별시 강남구 시험로 20');
+  const r = await get('/b/' + id);
+  assert.equal(r.res.status, 200);
+  assert.match(r.text, /<h1 class="h1">강남구 시험로 10 가람빌딩, <span class="nb">층마다 간판<\/span><\/h1>/);
+  assert.match(r.text, /<title>강남구 시험로 10 가람빌딩 병·의원 4곳의 간판 — 이번 주 AI가 부른 곳 2곳 \| 간판의 작은 글씨<\/title>/);
+  assert.match(r.text, new RegExp(`<link rel="canonical" href="https://ganpan\\.example/b/${id}">`));
+  assert.doesNotMatch(r.text, /<meta name="robots" content="noindex/);
+  assert.doesNotMatch(r.text, /data-here/);                                                  // 건물 쪽에는 위치를 묻는 단추가 없다
+  assert.match(r.text, /<p class="lead">등록 주소가 같은 병·의원을 층 순서대로 세웠습니다\.\s+이 건물에 등록된 병·의원 <b>4곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>2곳<\/b>,/);
+  assert.match(r.text, new RegExp(`data-copy="강남구 시험로 10 가람빌딩: 등록된 병·의원 4곳 가운데 이번 주에 AI가 부른 곳은 2곳\\. 층마다 간판 보기 https://ganpan\\.example/b/${id}"`));
+  assert.match(r.text, /「강남구 피부과 추천」에 AI 6곳 중 <b>1곳<\/b>/);
+  // 옆 건물은 접어 두고, 그 건물 쪽으로 가는 링크를 단다
+  assert.match(r.text, new RegExp(`<details class="side__b"><summary><b>강남구 시험로 20</b>[\\s\\S]*?<a href="/b/${next}">강남구 시험로 20만 따로 열기</a>`));
+  assert.equal(floors(r.text), 5);
+
+  const n = await get('/b/' + next);
+  assert.equal(n.res.status, 200); assert.match(n.text, /<meta name="robots" content="noindex/);
+  assert.match(n.text, /이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 부르지 않은 곳입니다\./);
+  assert.equal((await get('/b/000000000000')).res.status, 404);
+  assert.equal((await get('/b/ZZZ')).res.status, 404);
+
+  // /here 와 병원 쪽에서 건물 쪽으로 이어진다
+  const ex = await get('/here');
+  assert.match(ex.text, new RegExp(`<a class="btn" href="/b/${id}">이 건물만 따로 열기</a>`));
+  const h = await get('/h/aaaaaaaaaa01');
+  assert.match(h.text, /<a class="nb" href="\/b\/[0-9a-f]{12}">같은 건물의 병·의원 보기<\/a>/);
+  const sm = await get('/sitemap-b.xml');
+  assert.equal(sm.res.status, 200); assert.ok(sm.text.includes(`<loc>https://ganpan.example/b/${id}</loc>`)); assert.ok(!sm.text.includes(next));
 });

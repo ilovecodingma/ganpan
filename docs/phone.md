@@ -34,6 +34,7 @@
 | 맞혀 보기 `/quiz/services-health-dermatology--seoul-gangnam` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 지금 서 있는 건물(예시 자리) `/here` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 병원 `/h/55f68395e46f` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
+| 건물 한 채 `/b/7f253fb6bf5a` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 
 재는 방법: 쪽을 연 뒤 `document.documentElement.scrollWidth` 가 화면 폭보다 큰지, `main` 안에서 오른쪽 끝이 화면 밖으로 나간 요소가 몇 개인지, 단추·고르기 상자 가운데 높이나 폭이 36px 보다 작은 것이 몇 개인지 센다.
 

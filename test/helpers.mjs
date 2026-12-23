@@ -121,10 +121,14 @@ export async function miniAssets() {
   }
   for (const [k, v] of Object.entries(near)) mem[`/data/near/${k}.json`] = v;
   // 「지금 서 있는 건물」: 예시 자리 둘레의 지어낸 건물 두 채를 격자 칸에 넣는다(가람피부과의원·다솜의원은 위 질문에서 AI가 부른 곳)
-  const { cellOf } = await import('../src/here.js');
+  const { cellOf, buildingIndex } = await import('../src/here.js');
   for (const r of HERE_ROWS) {
     const [a, g] = cellOf(r[12], r[11]);
     (mem[`/data/grid/${a}/${g}.json`] || (mem[`/data/grid/${a}/${g}.json`] = [])).push(r);
   }
+  // 건물 번호표(scripts/grid.mjs 가 만드는 것과 같은 모양)
+  const bi = buildingIndex(HERE_ROWS, new Set(files['ids.json']));
+  for (const [k, v] of Object.entries(bi.shards)) mem[`/data/grid/b/${k}.json`] = v;
+  mem['/data/grid/called-b.json'] = bi.called;
   return { assets: memAssets(mem), index, files, mem };
 }

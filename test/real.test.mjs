@@ -174,10 +174,11 @@ test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모�
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);
   const list = (await get('/sitemap.xml')).text;
   const maps = [...list.matchAll(/<loc>https:\/\/ganpan\.example(\/sitemap-[a-z0-9-]+\.xml)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(maps.length, 17);
+  assert.equal(maps.length, 18);
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); sm += r.text; }
-  assert.equal(sm.match(/<loc>/g).length, 5 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
+  const calledB = fs.existsSync(path.join(ROOT, 'public/data/grid/called-b.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/grid/called-b.json'), 'utf8')).length : 0;
+  assert.equal(sm.match(/<loc>/g).length, 5 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length + calledB);
   assert.ok(sm.includes('<loc>https://ganpan.example/q/services-health-dermatology--seoul-gangnam</loc>'));
 });
 
@@ -185,4 +186,18 @@ test('실제 스냅샷 — 관리용 갱신 주소는 토큰 없이는 열리지
   assert.equal((await get('/admin/refresh', { method: 'POST' })).res.status, 401);
   assert.equal((await get('/admin/refresh', { method: 'POST', headers: { authorization: 'Bearer wrong' } })).res.status, 401);
   assert.equal((await get('/admin/refresh', { method: 'POST', headers: { authorization: 'Bearer admin-secret' } })).res.status, 503);
+});
+
+test('실제 스냅샷 — 병원 쪽의 「같은 건물」 링크가 그 병원이 든 건물 쪽으로 열린다', { skip: skip || !fs.existsSync(path.join(ROOT, 'public/data/grid/called-b.json')) }, async () => {
+  let seen = 0;
+  for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]]) {
+    const h = await get('/h/' + id);
+    const m = /<a class="nb" href="(\/b\/[0-9a-f]{12})">같은 건물의 병·의원 보기<\/a>/.exec(h.text);
+    if (!m) continue;                                             // 좌표가 없는 병원에는 링크를 달지 않는다
+    const b = await get(m[1]);
+    assert.equal(b.res.status, 200, m[1]); assert.ok(b.text.includes(`id="h-${id}"`), '건물 쪽에 그 병원의 층이 있다');
+    checkHead(b.text, m[1]);
+    seen++;
+  }
+  assert.ok(seen >= 2);
 });
