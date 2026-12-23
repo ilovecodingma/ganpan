@@ -232,6 +232,14 @@ export function tally(q) {
 }
 
 const SIGN_WORDS = [['피부과'], ['성형외과'], ['정형외과'], ['안과'], ['이비인후과'], ['비뇨의학과', '비뇨기과'], ['산부인과', '여성'], ['소아청소년과', '소아과', '소아'], ['정신건강의학과', '신경정신과', '정신과']];
+/** 등록 이름에서 과목으로 치는 낱말을 글로: 「피부과」가 / 「산부인과」·「여성」이 (뒤에 붙일 조사까지) */
+export function signLabel(leafKey) {
+  const words = LEAVES[leafKey].subj.flatMap((k) => SIGN_WORDS[k]);
+  const last = words[words.length - 1];
+  const code = last.charCodeAt(last.length - 1) - 0xac00;
+  return { text: words.map((w) => `「${w}」`).join('·'), josa: code >= 0 && code % 28 ? '이' : '가' };
+}
+
 /** 등록 이름(간판)에 이 진료과 낱말이 들어 있는가 */
 export function signHasSubject(name, leafKey) {
   const n = norm(name);
@@ -253,21 +261,40 @@ export function placesOf(regions, regIndex) {
   return out;
 }
 
-/** 진료과 하나의 {질문: [[병원 id, 1 있음 · 0 없음 · 2 판단 안 함]]} 에서 중복 없는 병원 수를 센다 */
+/** 짝의 값에 함께 싣는 두 가지: 등록 이름에 그 과목이 들어 있는가(4), 종별이 의원인가(8). 아래 두 자리(0·1·2)는 전문의 있음·없음·판단 안 함 */
+export const PAIR_SIGN = 4;
+export const PAIR_CLINIC = 8;
+export function pairValue(row, leafKey) {
+  return judge(row, leafKey).v + (signHasSubject(row[1], leafKey) ? PAIR_SIGN : 0) + (row[2] === '의원' ? PAIR_CLINIC : 0);
+}
+
+/**
+ * 진료과 하나의 {질문: [[병원 id, 짝의 값]]} 에서 중복 없는 병원 수를 센다.
+ * nm 은 「이름만 보고 알 수 있나」: s = 등록 이름에 과목이 든 곳 [수, 전문의 있음], c = 과목이 없는 의원 [수, 있음, 없음], o = 그 밖(병원·종합병원 등) [수, 있음, 없음].
+ * 이름 표시가 없는 옛 짝(값 0·1·2)만 있으면 nm 은 넣지 않는다.
+ */
 export function uniqueCounts(pairsOfLeaf) {
   const seen = new Map();
   for (const list of Object.values(pairsOfLeaf)) for (const [id, has] of list) seen.set(id, has);
   let zero = 0;
   let unsure = 0;
-  for (const has of seen.values()) { if (has === 0) zero++; else if (has === 2) unsure++; }
-  return { one: seen.size, zero, unsure };
+  let flagged = 0;
+  const nm = { s: [0, 0], c: [0, 0, 0], o: [0, 0, 0] };
+  for (const val of seen.values()) {
+    const has = val & 3;
+    if (has === 0) zero++; else if (has === 2) unsure++;
+    if (val > 3) flagged++;
+    const b = val & PAIR_SIGN ? nm.s : val & PAIR_CLINIC ? nm.c : nm.o;
+    b[0]++; if (has === 1) b[1]++; else if (has === 0 && b.length > 2) b[2]++;
+  }
+  return { one: seen.size, zero, unsure, ...(flagged ? { nm } : {}) };
 }
 
 const SUM_KEYS = ['names', 'one', 'has', 'zero', 'unsure', 'many', 'none', 'skip', 'renamed', 'hidden'];
 /**
  * 질문별 집계를 진료과별로 모은다. 스냅샷 만들기와 주간 갱신이 같은 함수를 쓴다.
  * @param {Record<string, {week: string, answers: number, said: number, tally: object}>} per 질문 slug → 집계
- * @param {Record<string, Record<string, [string, number][]>>} pairs 진료과 → 질문 → [[병원 id, 전문의 있음]]
+ * @param {Record<string, Record<string, [string, number][]>>} pairs 진료과 → 질문 → [[병원 id, 짝의 값(pairValue)]]
  */
 export function aggregate(per, pairs) {
   const leaves = {}; const qs = {}; let week = '';
@@ -290,7 +317,7 @@ export function pairsAndMentions(q, modelIds) {
   for (const it of q.items) {
     if (it.st !== 'one') continue;
     const row = q.hosp[it.id];
-    pairs.push([it.id, judge(row, q.leaf).v]);
+    pairs.push([it.id, pairValue(row, q.leaf)]);
     // m: [질문, 부른 이름, 이번 주에 부른 AI, 지난 4주에 불린 수, 4주 동안 물은 수] — 뒤의 둘은 4주 칸이 있는 응답에만 붙는다
     mentions.push({ id: it.id, row, m: [q.slug, it.n, it.m.map((i) => modelIds.indexOf(q.models[i])), ...(q.w4 && typeof it.w === 'number' ? [it.w, q.w4.asked] : [])] });
   }

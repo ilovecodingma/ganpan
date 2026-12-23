@@ -1,7 +1,7 @@
 // 화면 조각. 전부 서버에서 문자열로 짓는다(첫 HTML 에 내용이 들어 있다).
 import { html, raw, num, pct, weekLabel, monthLabel } from './html.js';
 import { LEAVES, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
-import { specialists, signHasSubject, judge } from './snapshot.js';
+import { specialists, signHasSubject, judge, signLabel } from './snapshot.js';
 import { remindAt } from './ics.js';
 
 export const SITE = '간판의 작은 글씨';
@@ -9,7 +9,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '10';
+const ASSET_V = '11';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -216,7 +216,7 @@ ${shown.length ? html`<ol class="bldg" reversed${f === 'all' ? html` data-q="${q
 ${f === 'all' ? unmatched(q, many, none, skip) : ''}
 ${ctx.nearby}
 ${f === 'all' ? again(q) : ''}
-${howToRead(q.leaf)}
+${howToRead(q.leaf, ctx.nm || null)}
 `;
 }
 
@@ -248,7 +248,19 @@ ${o.more ? html`<p class="fine"><a href="${o.more}">이 지역의 ${leaf.word} �
 </section>`;
 }
 
-export function howToRead(leafKey) {
+/** 「이름만 보고 알 수 있나」에 쓸 수(nm)가 있고, 과목 하나로 말할 수 있는 진료과인가 */
+export function nameCounts(leafKey, a) {
+  const leaf = leafKey && LEAVES[leafKey];
+  const nm = a && a.uniq && a.uniq.nm;
+  return leaf && nm && !leaf.fert && leaf.subj.length === 1 && nm.s[0] + nm.c[0] > 0 ? nm : null;
+}
+
+/** 「549곳은 모두」 「968곳 중 965곳은」 */
+function allOf(n, k) {
+  return k === n ? html`<b>${num(n)}곳</b>은 모두` : html`<b>${num(n)}곳</b> 중 ${num(k)}곳은`;
+}
+
+export function howToRead(leafKey, nm = null) {
   const w = leafKey ? LEAVES[leafKey].word.split('·')[0] : '피부과';
   return html`<section class="how" aria-labelledby="how-h">
 <h2 class="h2" id="how-h">간판 읽는 법</h2>
@@ -257,6 +269,7 @@ export function howToRead(leafKey) {
 <figure class="how__f"><div class="sign sign--jr"><span class="sign__nm">○○의원</span><span class="sign__jr">진료과목 <b>${w}</b></span></div><figcaption>「진료과목」이라는 글자와 함께, 이름 글자의 절반 이하 크기로 적은 간판. ${w}를 진료하지만 개설자가 ${w} 전문의는 아닙니다.</figcaption></figure>
 </div>
 <p class="fine">근거: <a href="${LAW}" rel="noopener">의료법 시행규칙</a> 제40조 제4호, 제41조 제4항, 제42조(2026년 12월 10일 시행본). AI 답은 두 간판을 똑같이 「${w}」로 부릅니다. 전문의가 아니어도 그 과목을 진료할 수 있고, 고용된 전문의가 있는 「○○의원」도 있어 창문(전문의 수)을 함께 그렸습니다.</p>
+${nm ? html`<p class="how__n">이번 주에 AI가 부른 곳을 등록 이름으로 갈라 보면, 이름에 ${signLabel(leafKey).text}${signLabel(leafKey).josa} 든 ${allOf(nm.s[0], nm.s[1])} ${w} 전문의가 등록돼 있고, 이름에 과목이 없는 의원 <b>${num(nm.c[0])}곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">${num(nm.c[1])}곳</b>입니다. <a href="/c/${leafKey}#name-h">이름과 등록 견주기</a></p>` : ''}
 </section>`;
 }
 
@@ -351,6 +364,7 @@ export function barLine(zero, one) {
 
 export function homeBody(index, regions, ctx) {
   const d = index.leaves['services-health-dermatology'];
+  const dn = nameCounts('services-health-dermatology', d);
   const byModel = d ? MODEL_IDS.filter((m) => d.byModel[m]).map((m) => [modelName(m), pct(d.byModel[m].zero, d.byModel[m].one)]).sort((a, b) => b[1] - a[1]) : [];
   const sidos = regions.filter((r) => r.level === 'sido').sort((a, b) => bySido(a.slug, b.slug));
   return html`
@@ -372,6 +386,7 @@ ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <p class="meta">지역 ${d.q}곳의 답 ${num(d.answers)}편, 등록 자료와 하나로 맞은 병원만 셈 · <a href="${grCategory('services-health-dermatology')}" rel="noopener">GenRank.com 피부과</a> <span class="wk">${weekLabel(index.week)}</span> · 등록 자료 ${monthLabel(index.regMonth)}</p>
 <ul class="models">${byModel.map(([n, p]) => html`<li><span class="models__n">${n}</span>${barLine(p, 100)}<b>${p}%</b></li>`)}</ul>
 <p class="fine">AI별로, 부른 병원 가운데 등록 자료에 피부과 전문의가 없는 곳의 비율. 병원의 좋고 나쁨이 아니라 답에 오른 곳의 등록 사실입니다.</p>
+${dn ? html`<p class="fact__ex">이름만 봐도 갈립니다. 등록 이름에 「피부과」가 든 ${allOf(dn.s[0], dn.s[1])} 피부과 전문의가 등록돼 있고, 「○○의원」처럼 이름에 과목이 없는 의원 <b>${num(dn.c[0])}곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">${num(dn.c[1])}곳</b>입니다. <a href="/c/services-health-dermatology#name-h">이름과 등록 견주기</a></p>` : ''}
 ${ctx.ex ? html`<p class="fact__ex">AI가 부르지 않은 쪽도 셉니다. ${ctx.ex.where}에 ${ctx.ex.word} 전문의가 등록된 곳은 <b>${num(ctx.ex.all)}곳</b>인데, 「${ctx.ex.text}」에 AI가 부른 곳은 그중 <b class="hl">${num(ctx.ex.called)}곳</b>입니다. <a href="/q/${ctx.ex.slug}#near">부르지 않은 곳 보기</a></p>
 ${ctx.ex.w4 ? html`<p class="fact__ex">AI의 답은 매주 바뀝니다. 같은 질문에 지난 4주 동안 ${ctx.ex.w4.asked}번 답하면서 부른 병원 이름은 <b>${num(ctx.ex.w4.names)}개</b>, 이번 주에 부른 이름은 <b class="hl">${num(ctx.ex.w4.now)}개</b>이고 ${ctx.ex.w4.half ? html`답의 절반 이상에 나온 이름은 ${num(ctx.ex.w4.half)}개입니다` : '답의 절반 이상에 나온 이름은 없습니다'}. <a href="/q/${ctx.ex.slug}#again-h">매주 바뀌는 답 보기</a></p>` : ''}
 <p class="meta">AI 답: <a href="${grQuestion(ctx.ex.slug)}" rel="noopener">GenRank.com 「${ctx.ex.text}」</a> <span class="wk">${weekLabel(ctx.ex.week)}</span></p>` : ''}
@@ -399,6 +414,8 @@ export function categoryBody(leafKey, index, regions) {
     return html`<li${r.level === 'sido' ? raw(' class="rows__sido"') : ''}><a class="rows__a" href="/q/${leafKey}--${r.slug}"><span class="rows__n">${r.name}</span><span class="rows__v">${s[2]}곳 중 <b>${s[3]}곳</b> 전문의 등록 없음</span>${barLine(s[3], s[2])}</a>${srcLink(grQuestion(`${leafKey}--${r.slug}`), `「${r.name} ${leaf.label} 추천」`)}</li>`;
   };
   const sidos = regions.filter((r) => r.level === 'sido').sort((a, b) => bySido(a.slug, b.slug));
+  const nm = nameCounts(leafKey, a);
+  const sl = nm ? signLabel(leafKey) : null;
   return html`
 <nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › ${leaf.label}</nav>
 <h1 class="h1">${leaf.label} 추천, <span class="nb">AI가 부른 병원의 간판</span></h1>
@@ -407,9 +424,17 @@ export function categoryBody(leafKey, index, regions) {
 <section aria-labelledby="m-h"><h2 class="h2" id="m-h">AI마다 부른 병원</h2>
 <ul class="models">${byModel.map(([n, z, o]) => html`<li><span class="models__n">${n}</span>${barLine(z, o)}<b>${pct(z, o)}%</b> <span class="models__c">${num(o)}번 중 ${num(z)}번</span></li>`)}</ul>
 <p class="fine">등록 자료에 ${leaf.word} 전문의가 없는 곳을 부른 비율. 답 ${num(a.answers)}편 가운데 「전문의」라는 말이 들어간 답은 ${num(a.said)}편입니다. <span class="wk">${weekLabel(index.week)}</span></p></section>
+${nm ? html`<section class="name" aria-labelledby="name-h"><h2 class="h2" id="name-h">이름만 보고 알 수 있나</h2>
+<p class="name__f">AI가 부른 ${num(a.uniq.one)}곳을 등록 이름으로 갈랐습니다. 이름에 ${sl.text}${sl.josa} 든 ${allOf(nm.s[0], nm.s[1])} ${leaf.word} 전문의가 등록돼 있고, 「○○의원」처럼 이름에 과목이 없는 의원 <b>${num(nm.c[0])}곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">${num(nm.c[1])}곳(${pct(nm.c[1], nm.c[0])}%)</b>입니다.</p>
+<ul class="rows rows--plain">
+<li><span class="rows__n">등록 이름에 ${sl.text}${sl.josa} 든 곳</span><span class="rows__v">${num(nm.s[0])}곳 중 <b>${num(nm.s[1])}곳</b> 전문의 등록</span></li>
+<li><span class="rows__n">이름에 과목이 없는 의원</span><span class="rows__v">${num(nm.c[0])}곳 중 <b>${num(nm.c[1])}곳</b> 전문의 등록</span></li>
+${nm.o[0] ? html`<li><span class="rows__n">그 밖(병원·종합병원 등)</span><span class="rows__v">${num(nm.o[0])}곳 중 <b>${num(nm.o[1])}곳</b> 전문의 등록</span></li>` : ''}
+</ul>
+<p class="fine">AI가 부른 이름이 아니라 등록 자료의 이름(간판에 쓰는 이름)으로 갈랐습니다. 병원·종합병원은 이름에 과목이 없는 곳이 많아 이름만으로는 알 수 없고, 의원도 전문의를 고용한 곳이 있어 층마다 창(전문의 수)을 함께 그립니다. AI 답: <a href="${grCategory(leafKey)}" rel="noopener">GenRank.com ${leaf.label}</a> <span class="wk">${weekLabel(index.week)}</span> · 등록 자료 ${monthLabel(index.regMonth)}</p></section>` : ''}
 <section aria-labelledby="r-h"><h2 class="h2" id="r-h">지역 ${a.q}곳</h2>
 <ul class="rows">${sidos.map((s) => [index.qs[`${leafKey}--${s.slug}`] ? row(s) : html`<li class="rows__sido rows__hd">${SIDO_NAME[s.slug] || s.name}</li>`, regions.filter((r) => r.parent === s.slug).map(row)])}</ul></section>
-${howToRead(leafKey)}`;
+${howToRead(leafKey, nm)}`;
 }
 
 export function regionBody(region, index, regions) {

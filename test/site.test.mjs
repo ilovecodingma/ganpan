@@ -83,6 +83,25 @@ test('질문 쪽: 지난 4주 동안 그 병원이 불린 수와, 4주 동안 �
   assert.match(home.text, /같은 질문에 지난 4주 동안 24번 답하면서 부른 병원 이름은 <b>6개<\/b>, 이번 주에 부른 이름은 <b class="hl">5개<\/b>이고 답의 절반 이상에 나온 이름은 1개입니다\. <a href="\/q\/services-health-dermatology--seoul-gangnam#again-h">/);
 });
 
+test('이름만 보고 알 수 있나: 등록 이름에 과목이 든 곳과 과목이 없는 의원을 갈라 센 수를 첫 화면·진료과 쪽·간판 읽는 법에 적는다', async () => {
+  // 작은 시험 자료: 등록 이름에 「피부과」가 든 한 곳(전문의 등록), 과목이 없는 의원 두 곳(등록 없음)
+  const line = '등록 이름에 「피부과」가 든 <b>1곳</b>은 모두 피부과 전문의가 등록돼 있고, 「○○의원」처럼 이름에 과목이 없는 의원 <b>2곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">0곳';
+  const home = await get('/');
+  assert.ok(home.text.includes(`<p class="fact__ex">이름만 봐도 갈립니다. ${line}</b>입니다. <a href="/c/${D}#name-h">이름과 등록 견주기</a></p>`));
+  const c = await get(`/c/${D}`);
+  const sec = (/<section class="name"[\s\S]*?<\/section>/.exec(c.text) || [])[0] || '';
+  assert.match(sec, /<h2 class="h2" id="name-h">이름만 보고 알 수 있나<\/h2>/);
+  assert.ok(sec.includes(`AI가 부른 3곳을 등록 이름으로 갈랐습니다. 이름에 「피부과」가 든 <b>1곳</b>은 모두 피부과 전문의가 등록돼 있고`) && sec.includes('<b class="hl">0곳(0%)</b>입니다.'));
+  assert.deepEqual([...sec.matchAll(/<li><span class="rows__n">([^<]*)<\/span><span class="rows__v">([\s\S]*?)<\/span><\/li>/g)].map((m) => [m[1], m[2]]),
+    [['등록 이름에 「피부과」가 든 곳', '1곳 중 <b>1곳</b> 전문의 등록'], ['이름에 과목이 없는 의원', '2곳 중 <b>0곳</b> 전문의 등록']]);
+  // 숫자 옆에 그 진료과의 GenRank.com 쪽과 측정 주
+  assert.ok(sec.includes(`https://www.genrank.com/ko-kr/c/${D}`)); assert.match(sec, /class="wk">2026년 12월 20일 주</);
+  const q = await get(`/q/${D}--seoul-gangnam`);
+  assert.ok(q.text.includes(`<p class="how__n">이번 주에 AI가 부른 곳을 등록 이름으로 갈라 보면, 이름에 「피부과」가 든 <b>1곳</b>은 모두 피부과 전문의가 등록돼 있고, 이름에 과목이 없는 의원 <b>2곳</b> 가운데 전문의가 등록된 곳은 <b class="hl">0곳</b>입니다.`));
+  // 부른 병원이 없는 진료과에는 이 구역이 없다
+  assert.doesNotMatch((await get('/c/services-health-plastic-surgery')).text, /class="name"/);
+});
+
 test('질문 쪽: 다음 측정 뒤에 다시 보라는 달력 일정(.ics)을 내려 주고, 병원 쪽은 질문마다 지난 4주에 불린 수를 적는다', async () => {
   const r = await get(`/q/${D}--seoul-gangnam`);
   const sec = (/<section class="again"[\s\S]*?<\/section>/.exec(r.text) || [])[0] || '';

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA, ROOT } from './lib.mjs';
 import { LEAVES, MODEL_IDS, modelName, resolveRegion } from '../src/subjects.js';
+import { signLabel } from '../src/snapshot.js';
 
 const index = JSON.parse(fs.readFileSync(path.join(DATA, 'snap', 'index.json'), 'utf8'));
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
@@ -23,6 +24,16 @@ for (const [k, v] of Object.entries(LEAVES)) {
   L.push(`| ${v.label} | ` + MODEL_IDS.map((m) => (a.byModel[m] ? `${pct(a.byModel[m].zero, a.byModel[m].one)}% (${n(a.byModel[m].zero)}/${n(a.byModel[m].one)})` : '-')).join(' | ') + ' |');
 }
 L.push('', '괄호 안은 (전문의 없는 곳을 부른 횟수 / 등록 자료와 맞은 병원을 부른 횟수). 한 병원을 여러 지역 질문에서 부르면 그만큼 센다.', '');
+
+// 이름만 보고 알 수 있나: 등록 이름(간판에 쓰는 이름)에 과목이 든 곳과 과목이 없는 의원을 갈라 센다(src/snapshot.js uniqueCounts 의 nm)
+L.push('## 이름만 보고 알 수 있나', '',
+  'AI가 부른 병원(중복 없이)을 등록 이름으로 가른 수다. 「과목이 든 곳」은 등록 이름에 그 과목 낱말이 들어 있는 곳, 「과목 없는 의원」은 종별이 의원인데 이름에 과목이 없는 곳(「○○의원」), 「그 밖」은 병원·종합병원 등이다.', '',
+  '| 진료과 | 과목으로 친 낱말 | 과목이 든 곳 | 그중 전문의 등록 | 과목 없는 의원 | 그중 전문의 등록 | 비율 | 그 밖 | 그중 전문의 등록 |', '|---|---|---|---|---|---|---|---|---|');
+for (const [k, v] of Object.entries(LEAVES)) {
+  const a = index.leaves[k]; const nm = a && a.uniq.nm; if (!nm || v.fert || v.subj.length !== 1) continue;
+  L.push(`| ${v.label} | ${signLabel(k).text.replace(/[「」]/g, '')} | ${n(nm.s[0])} | ${n(nm.s[1])} | ${n(nm.c[0])} | ${n(nm.c[1])} | ${pct(nm.c[1], nm.c[0])}% | ${n(nm.o[0])} | ${n(nm.o[1])} |`);
+}
+L.push('', '「과목이 든 곳」의 나머지는 등록 의사 수를 알 수 없거나, 이름에는 과목이 있는데 등록 전문의 수가 0으로 나온 곳이다. 이 사이트는 이런 곳을 판단하지 않는다. 탈모·모발이식과 난임은 과목 하나로 말할 수 없어 뺐다.', '');
 
 // 그 지역에 그 과 전문의가 등록된 곳 가운데 그 질문의 답에서 AI가 부른 곳. 질문 쪽(src/app.js question)이 세는 방법과 같다
 const readJson = (...p) => { const f = path.join(DATA, ...p); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; };

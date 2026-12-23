@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuestion, tally, aggregate, uniqueCounts, pairsAndMentions, placesOf, specialists, signHasSubject, judge, window4 } from '../src/snapshot.js';
+import { buildQuestion, tally, aggregate, uniqueCounts, pairsAndMentions, placesOf, specialists, signHasSubject, judge, window4, pairValue, PAIR_SIGN, PAIR_CLINIC, signLabel } from '../src/snapshot.js';
 import { MODEL_IDS } from '../src/subjects.js';
 import { REG_INDEX, REGIONS, loadShard, result, row } from './helpers.mjs';
 
@@ -63,6 +63,14 @@ test('전문의 수와 간판 낱말', () => {
   assert.equal(specialists(row('x', '가의원', { subj: { 0: 1, 1: 2 } }), 'services-health-hair-transplant'), 3);
   assert.equal(signHasSubject('가람비뇨기과의원', 'services-health-urology'), true);
   assert.equal(signHasSubject('가람의원', 'services-health-dermatology'), false);
+  // 과목으로 치는 낱말과 뒤에 붙일 조사
+  assert.deepEqual(signLabel('services-health-dermatology'), { text: '「피부과」', josa: '가' });
+  assert.deepEqual(signLabel('services-health-obgyn'), { text: '「산부인과」·「여성」', josa: '이' });
+  // 짝의 값: 전문의 있음·없음·판단 안 함(0·1·2)에 「등록 이름에 과목이 듦」(4)과 「의원」(8)을 더한다
+  const D = 'services-health-dermatology';
+  assert.equal(pairValue(row('x', '가람피부과의원', { subj: { 0: 2 }, doctors: 2, sp: 2 }), D), 1 + PAIR_SIGN + PAIR_CLINIC);
+  assert.equal(pairValue(row('x', '가람의원', { subj: { 0: 0 }, doctors: 1, gp: 1, sp: 0 }), D), 0 + PAIR_CLINIC);
+  assert.equal(pairValue(row('x', '가람병원', { kind: '병원', subj: { 0: 1 }, doctors: 9, sp: 9 }), D), 1);
 });
 
 test('진료과별 집계와 중복 없는 병원 수', () => {
@@ -80,6 +88,10 @@ test('진료과별 집계와 중복 없는 병원 수', () => {
   assert.deepEqual(uniqueCounts({}), { one: 0, zero: 0, unsure: 0 });
   // 판단하지 않은 곳(2)은 「없는 곳」에 넣지 않는다
   assert.deepEqual(uniqueCounts({ q1: [['h1', 1], ['h2', 0], ['h3', 2]] }), { one: 3, zero: 1, unsure: 1 });
+  // 이름으로 가르기: 등록 이름에 과목이 든 곳(s), 과목이 없는 의원(c), 그 밖(o). 같은 병원은 한 번만, 판단하지 않은 곳은 수에만 넣는다
+  const S = PAIR_SIGN + PAIR_CLINIC; const C = PAIR_CLINIC;
+  assert.deepEqual(uniqueCounts({ q1: [['h1', 1 + S], ['h2', 0 + C], ['h3', 1 + C], ['h4', 1]], q2: [['h2', 0 + C], ['h5', 0], ['h6', 2 + S], ['h7', 2 + C]] }),
+    { one: 7, zero: 2, unsure: 2, nm: { s: [2, 1], c: [3, 1, 1], o: [2, 1, 1] } });
   assert.deepEqual(a.qs['services-health-dermatology--a'], ['2026-12-13', 2, 2, 1, 0, 0, 6]);
 });
 
@@ -87,7 +99,8 @@ test('질문 기록에서 병원별 언급을 뽑는다', async () => {
   const res = result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20', { 2: ['다솜의원'] });
   const q = await buildQuestion(res, gangnam, 'seoul', REG_INDEX, loadShard, []);
   const pm = pairsAndMentions(q, MODEL_IDS);
-  assert.deepEqual(pm.pairs, [['aaaaaaaaaa02', 0]]);
+  // 짝의 값: 전문의 없음(0) + 등록 이름에 과목 없음(0) + 종별이 의원(8)
+  assert.deepEqual(pm.pairs, [['aaaaaaaaaa02', PAIR_CLINIC]]);
   assert.deepEqual(pm.mentions[0].m, ['services-health-dermatology--seoul-gangnam', '다솜의원', [2]]);
   assert.equal(q.items[0].r, undefined);       // 답 안의 나열 순서는 저장하지 않는다
 });

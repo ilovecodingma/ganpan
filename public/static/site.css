@@ -143,6 +143,9 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 .again .meta{font-size:13.5px}
 .again__cal{display:flex;margin:10px 0 4px}
 .again__cal .btn{flex:0 1 auto;background:var(--lit)}
+.rows--plain li{display:grid;gap:3px;padding:12px 2px}
+.name__f{font-size:17px;line-height:1.5;font-weight:700;margin:0 0 10px}
+.how__n{font-size:15px;line-height:1.55;font-weight:700;margin:10px 0 0}
 .my__i{border-bottom:3px solid var(--frame);padding:14px 0}
 .since p{margin:2px 0}
 .since b{font-weight:800}

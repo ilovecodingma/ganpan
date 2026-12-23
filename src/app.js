@@ -193,7 +193,7 @@ async function question(data, slug, url, origin) {
     title: `${head} 추천 — AI가 부른 ${t.one}곳 중 ${t.zero}곳은 ${leaf.word} 전문의 등록 없음 | ${R.SITE}`,
     desc: `${weekLabel(q.week)} AI ${q.models.length}곳이 「${q.text}」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 하나로 맞은 ${t.one}곳 중 ${t.has}곳에 ${leaf.word} 전문의가 있습니다.${cover ? ` ${where}에 ${leaf.word} 전문의가 등록된 ${num(list.length)}곳 중 AI가 부른 곳은 ${num(called.length)}곳.` : ''} 전화로 물을 말도 함께.`,
     image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: f !== 'all',
-    body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, cover, stale: q.week < index.week, latest: index.week }),
+    body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, cover, stale: q.week < index.week, latest: index.week, nm: R.nameCounts(q.leaf, index.leaves[q.leaf]) }),
     jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${q.leaf}`], [`${head} 추천`, `/q/${slug}`]]),
   });
 }
