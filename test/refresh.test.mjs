@@ -28,7 +28,7 @@ async function fixture() {
     'reg/index.json': REG_INDEX,
   };
   for (const [k, v] of Object.entries(SHARDS)) files[`reg/${k}.json`] = v;
-  return { asset: async (p) => files[p] ?? null };
+  return { asset: async (p) => files[p] ?? null, files };
 }
 function upstream(week, opt = {}) {
   const calls = [];
@@ -58,6 +58,29 @@ test('새 주보다 오래된 질문만, 오래된 순으로 고른다', () => {
   assert.deepEqual(pendingSlugs(qs, fresh, '2026-12-20', 2000), ['services-health-dermatology--a']);
   assert.deepEqual(pendingSlugs(qs, fresh, '2026-12-20', 1000 + RECHECK_MS + 1), ['services-health-dermatology--a', 'services-health-ent--a']);
   assert.equal(latestCompleted([{ week_start: '2026-12-13', status: 'completed' }, { week_start: '2026-12-20', status: 'running' }]), '2026-12-13');
+});
+
+test('시도 묶음이 있으면 등록 자료 조각을 하나씩 읽지 않는다', async () => {
+  const { files } = await fixture();
+  // 조각을 시도마다 한 파일로 묶는다(scripts/bundles.mjs 가 만드는 꼴)
+  const packs = {};
+  for (const k of Object.keys(SHARDS)) { const [sido, i] = k.split('/'); (packs[sido] || (packs[sido] = []))[Number(i)] = SHARDS[k]; }
+  for (const [sido, arr] of Object.entries(packs)) files[`reg/${sido}/all.json`] = arr;
+  const read = [];
+  const asset = async (p) => { read.push(p); return files[p] ?? null; };
+  const run = async () => { const store = new SqlStore(sqlOf(new DatabaseSync(':memory:'))); const up = upstream('2026-12-20'); const out = await runStep(store, { env: { GENRANK_API_KEY: KEY }, fetch: up.f, asset, now: 1000 }); return { out, q: store.question(SLUG) }; };
+  const a = await run();
+  assert.equal(a.out.state, 'fetched');
+  const regReads = read.filter((p) => /^reg\/[a-z]+\//.test(p));
+  assert.deepEqual(regReads, ['reg/seoul/all.json']);
+  // 한 걸음이 읽는 파일 수는 무료 요금제의 호출 한도(50)보다 한참 적다
+  assert.ok(read.length < 20, String(read.length));
+  // 묶음이 없을 때와 결과가 같다
+  for (const k of Object.keys(files)) if (k.endsWith('/all.json')) delete files[k];
+  read.length = 0;
+  const b = await run();
+  assert.deepEqual(a.q.tally, b.q.tally);
+  assert.ok(read.some((p) => /^reg\/seoul\/\d+\.json$/.test(p)));
 });
 
 test('새 주 측정이 끝나면 저장한 질문을 다시 읽어 덮는다', async () => {

@@ -3,7 +3,7 @@
 AI에게 「강남 피부과 추천해 줘」라고 물어 받은 병원 이름을, 예약 전화를 걸기 전에 등록 자료와 맞대 보는 사이트다.
 그 병원에 그 과 전문의가 몇 명 등록돼 있는지를 건물 간판과 불 켜진 창으로 보여 준다.
 
-- 배포 주소: <!-- 배포 뒤 적는다 -->
+- 배포 주소: https://ganpan.sung2011103.workers.dev
 - GenRank.com 개발·영상 공모전 2027 개발 트랙 참가작 (참가자 ilovecodingma)
 - AI 답 출처: [GenRank.com](https://www.genrank.com) API v2 · 등록 자료 출처: 건강보험심사평가원 「전국 병의원 및 약국 현황」
 
@@ -90,7 +90,7 @@ GenRank.com 2026년 12월 20일 주 측정, 심평원 2026년 9월 등록 자료
 - **한도**: 하루치의 20%, 한 달치의 10%는 남긴다(`allowance`). 응답 머리말의 남은 양을 보고 정하므로 일요일처럼 한도가 줄어드는 날에는 조금만 받고 다음 날 잇는다. 429 를 받으면 `Retry-After` 만큼 쉰다. 한 주를 다 받는 데 646문항 + `/runs` 몇 번이 든다.
 - **받는 동안**: 아직 못 받은 질문 쪽에는 「이 질문은 ○월 ○일 주 측정분입니다」, 묶음 쪽에는 두 주가 섞였다는 알림을 띄운다. 지금 상태는 `/api/status` 와 `/about` 에 나온다.
 - 공모전 뒤 한도(하루 100·한 달 1,000)에서는 한 주 전체를 매주 다시 읽지 못한다. 오래된 질문부터 받고, 쪽마다 자기 측정 주를 그대로 적는다.
-- **서버 한도와 둘째 길**: 쪽 하나를 그리는 계산은 개발 PC 에서 잰 값으로 1~4ms 다. Cloudflare 무료 요금제의 요청당 CPU 10ms 에 맞추려고 등록 자료 조각은 방금 쓴 몇 개만 기억하고 sitemap 은 나눠서 낸다. 갱신 한 걸음은 등록 자료와 이름을 맞추느라 수 초가 들어 Durable Object 의 CPU 한도(문서 기준 30초)에 기댄다. 걸음이 한도로 끊기면 `/api/status` 의 `refresh` 가 「갱신 걸음이 끝나지 못하고 끊김」으로 바뀌고, 그때는 밖에서 `npm run snapshot -- --live --save ../cache && npm run og && npm run deploy` 로 같은 일을 한다. 어느 쪽이든 화면에는 실제 측정 주가 적힌다.
+- **서버 한도와 둘째 길**: 쪽 하나를 그리는 계산은 개발 PC 에서 잰 값으로 1~4ms 다. Cloudflare 무료 요금제의 요청당 CPU 10ms 에 맞추려고 등록 자료 조각은 방금 쓴 몇 개만 기억하고 sitemap 은 나눠서 낸다. 갱신 한 걸음은 등록 자료와 이름을 맞추느라 수 초가 들어 Durable Object 의 CPU 한도(문서 기준 30초)에 기댄다. 배포한 Worker(무료 요금제)에서 관리용 호출 `POST /admin/refresh?reread=12` 로 재 보니 12문항 한 걸음이 5.4초에 끝났다(2026-12-23). 처음에는 등록 자료 조각을 하나씩 읽다가 한 번의 호출에서 부를 수 있는 횟수(무료 요금제 50번)를 넘어 멈췄고, 조각을 시도마다 한 파일로 묶어(`npm run bundles`) 한 걸음이 읽는 파일을 20개 아래로 줄였다(`test/refresh.test.mjs` 가 확인). 걸음이 한도로 끊기면 `/api/status` 의 `refresh` 가 「갱신 걸음이 끝나지 못하고 끊김」으로 바뀌고, 그때는 밖에서 `npm run snapshot -- --live --save ../cache && npm run og && npm run deploy` 로 같은 일을 한다. 어느 쪽이든 화면에는 실제 측정 주가 적힌다.
 
 ## 엮은 자료
 
@@ -131,9 +131,9 @@ npm test
 ```
 
 - 이미 받아 둔 응답으로 다시 만들 때는 `npm run snapshot -- --from ../cache` (호출 0번).
-- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`).
-- 배포: `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`. Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
-- 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`.
+- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`)와 `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`).
+- 배포: `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
+- 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`. 주소 끝에 `?reread=12` 를 붙이면 새 주가 없어도 앞의 12문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 볼 수 있다.
 - 한도를 쓰지 않고 갱신을 돌려 보기: `node scripts/replay.mjs ../cache 8798 --next-week` 로 저장한 응답을 다시 내주는 서버를 띄우고, `GENRANK_BASE=http://127.0.0.1:8798` 로 `wrangler dev` 를 띄운다.
 
 ## 자료를 다루는 법
@@ -162,7 +162,7 @@ npm test
 
 ## 시험
 
-`npm test` (Node 내장 시험기, 바깥 호출 없음). 53개.
+`npm test` (Node 내장 시험기, 바깥 호출 없음). 54개.
 
 - `test/match.test.mjs` 이름 맞추기 규칙(잘못 맞추면 안 되는 경우 포함)
 - `test/snapshot.test.mjs` 응답 → 화면용 기록, 집계

@@ -79,8 +79,12 @@ export async function runStep(store, deps) {
     // 전국에 둘 이상 있는 본이름(이웃 시군구에서 찾을 때 쓴다). 못 읽으면 이웃 시군구에서는 동네 낱말이 맞는 이름만 받는다
     const dupList = await deps.asset('reg/dups.json');
     const dups = Array.isArray(dupList) ? new Set(dupList) : null;
-    const shards = new Map();
+    // 등록 자료는 시도 묶음 한 파일로 읽는다. 조각을 하나씩 읽으면 한 번의 호출에서 부를 수 있는 횟수(무료 요금제 50번)를 넘는다.
+    // 묶음이 없으면(예전 배포) 조각으로 읽는다. 한 번에 한 시도만 들고 있는다
+    const shards = new Map(); let pack = null; let packSido = '';
     const loadShard = async (sido, i) => {
+      if (packSido !== sido) { pack = await deps.asset(`reg/${sido}/all.json`); packSido = sido; shards.clear(); }
+      if (Array.isArray(pack) && pack[i]) return pack[i];
       const k = sido + '/' + i;
       if (!shards.has(k)) shards.set(k, await deps.asset(`reg/${sido}/${i}.json`));
       return shards.get(k);
@@ -89,11 +93,9 @@ export async function runStep(store, deps) {
     // 같은 시도끼리 이어서 처리해 등록 자료 조각을 적게 들고 있는다
     const results = (r.body.results || []).filter((x) => x && x.question && byId.get(x.question.region_id));
     results.sort((a, b) => sidoOf(byId.get(a.question.region_id)).localeCompare(sidoOf(byId.get(b.question.region_id))));
-    let lastSido = '';
     for (const res of results) {
       const reg = byId.get(res.question.region_id);
       const sido = sidoOf(reg);
-      if (sido !== lastSido) { shards.clear(); lastSido = sido; }
       const region = { slug: reg.slug, level: reg.level, name_ko: reg.name, aliases: reg.aliases };
       const q = await buildQuestion(res, region, reg.parent, regIndex, loadShard, places[sido] || [], dups);
       q.tally = tally(q);
@@ -115,7 +117,8 @@ export async function runStep(store, deps) {
     store.setMeta('retryAt', now + wait);
     const out = { state: 'error', error: kind, at: now, week: latest };
     store.setMeta('lastError', out); store.setMeta('state', out);
-    return out;
+    // 안쪽 오류의 까닭은 관리용 호출의 답에만 싣는다(저장하거나 화면에 내지 않는다)
+    return kind === 'internal' ? { ...out, msg: String((e && e.message) || e).slice(0, 200) } : out;
   }
 }
 function sidoOf(reg) { return reg.level === 'sido' ? reg.slug : reg.parent; }

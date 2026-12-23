@@ -6,3 +6,6 @@ __pycache__/
 
 # GenRank.com API 에서 만든 스냅샷은 저장소에 싣지 않는다(README 「자료를 다루는 법」). 배포 때는 디스크의 파일이 함께 올라간다.
 public/data/snap/
+
+# 시도별 묶음은 등록 자료 조각에서 만든다(npm run bundles, npm run deploy 가 함께 돌린다)
+public/data/reg/*/all.json
