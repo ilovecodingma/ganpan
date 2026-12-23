@@ -5,7 +5,8 @@ import { LEAVES, resolveRegion } from './subjects.js';
 const memo = new Map();   // 작은 정적 파일만 기억(인덱스·지역 목록)
 const MEMO_MS = 5 * 60 * 1000;
 // 큰 등록 자료 조각은 방금 쓴 몇 개만 들고 있는다(같은 시군구를 잇달아 찾을 때 다시 풀지 않게). 달마다 바뀌는 자료라 배포 전에는 변하지 않는다.
-const recent = new Map(); const RECENT_MAX = 4;
+const recent = new Map(); const RECENT_MAX = 6;
+const idSets = new WeakMap();   // snap/ids.json 배열 → Set (배열이 기억에 있는 동안만)
 function keep(path, v) {
   recent.delete(path); recent.set(path, v);
   if (recent.size > RECENT_MAX) recent.delete(recent.keys().next().value);
@@ -120,6 +121,15 @@ export class Data {
     return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
   }
   async regShard(sido, i) { return this.big(`reg/${sido}/${i}.json`); }
+  /** 좌표 격자 한 칸의 등록 자료 행들(scripts/grid.mjs 가 만든다). 병·의원이 없는 칸은 파일이 없어 빈 배열 */
+  async gridCell(a, g) { return (await this.big(`grid/${a}/${g}.json`)) || []; }
+  /** 이번 스냅샷에서 AI가 한 번이라도 부른 병원 id 묶음. 건물 한 채를 그릴 때 부른 곳만 골라 자세히 읽으려는 것이다 */
+  async calledIds() {
+    const list = (await this.small('snap/ids.json')) || [];
+    let set = idSets.get(list);
+    if (!set) { set = new Set(list); idSets.set(list, set); }
+    return set;
+  }
   /** 조각의 맞추기용 열쇠(scripts/keys.mjs). 없으면 null */
   async regKeys(sido, i) { return this.big(`reg/${sido}/${i}.k.json`); }
   /** 조각 파일을 풀지 않은 글 그대로(줄 몇 개만 꺼낼 때) */

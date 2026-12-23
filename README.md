@@ -2,6 +2,7 @@
 
 AI에게 「강남 피부과 추천해 줘」라고 물어 받은 병원 이름을, 예약 전화를 걸기 전에 등록 자료와 맞대 보는 사이트다.
 그 병원에 그 과 전문의가 몇 명 등록돼 있는지를 건물 간판과 불 켜진 창으로 보여 준다.
+병원 건물 앞이라면 위치만 허용하면 된다. 그 건물에 등록된 병·의원이 층마다 서고, 이번 주에 AI가 부른 층이 표시된다(`/here`).
 이번 주 측정에서 AI가 부른 피부과 1,267곳 가운데 「○○의원」처럼 이름에 과목이 없는 의원 685곳 중 피부과 전문의가 등록된 곳은 5곳이었다.
 
 - 배포 주소: https://ganpan.sung2011103.workers.dev
@@ -18,11 +19,12 @@ npm install
 cp .dev.vars.example .dev.vars        # GENRANK_API_KEY 를 채운다
 npm run snapshot -- --live --save ../cache    # API 에서 646문항을 받아 public/data/snap 을 만든다(받은 응답은 ../cache 에 남는다)
 npm run og                             # 쪽마다 공유 그림 (Pillow 필요)
+npm run grid                           # 「지금 서 있는 건물」이 읽는 좌표 격자(public/data/grid)
 npm run dev                            # http://127.0.0.1:8787
-npm test                               # 시험 77개, 바깥 호출 없음
+npm test                               # 시험 87개, 바깥 호출 없음
 ```
 
-배포는 `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠와 시도 묶음을 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
+배포는 `npx wrangler secret put GENRANK_API_KEY`, `npx wrangler secret put ADMIN_TOKEN`, `npm run deploy`(열쇠, 시도 묶음, 좌표 격자를 만든 뒤 올린다). Durable Object(SQLite)와 cron 은 `wrangler.jsonc` 에 들어 있다.
 받아 둔 응답으로 다시 만들기, 등록 자료 바꾸기, 갱신을 한 걸음 돌려 보기는 아래 「그 밖의 명령」에 있다.
 
 ## 쓴 GenRank.com API 경로
@@ -56,6 +58,9 @@ AI 답에는 이 작은 글씨가 없다. 이 사이트는 AI가 부른 이름�
 5. **받은 답 확인**(`/check`): 내가 직접 받은 AI 답을 붙여 넣어 그 글에 나온 병원을 같은 간판으로 본다. **이름으로 찾기**(`/find`)는 AI가 부르지 않은 병원도 등록 자료에서 찾는다.
 6. **달력에 넣기**: 다음 측정이 반영된 뒤인 월요일 낮 12시에 그 쪽을 다시 보라는 일정 파일(`/q/{질문}.ics`)을 받는다.
 7. **이름만 보고 맞혀 보기**(`/quiz`): AI가 부른 병원 여섯 곳의 이름만 보고 전문의가 등록된 곳인지 고른 뒤 간판을 펼친다. 간판 규칙을 직접 해 보며 익힌다.
+8. **지금 서 있는 건물**(`/here`): 병원 건물 앞에서 위치를 허용하면 그 건물에 등록된 병·의원을 등록 주소의 층 순서대로 세운다. 층마다 간판(작은 글씨 포함), 등록 전문의 수, 이번 주에 AI가 부른 곳인지와 그 질문. 옆 건물 세 채도 접어서 보여 준다.
+
+첫 화면에는 고르기 칸과 위치 단추 바로 아래에 「강남 피부과 추천해 줘」의 건물 세 층이 이미 서 있어, 고르기 전에 결과가 어떤 모습인지 보인다.
 
 **다시 여는 까닭**: 같은 질문의 답이 주마다 바뀐다. 「강남 피부과 추천해 줘」는 지난 4주 동안 85개 이름이 불렸는데 이번 주 답에 나온 것은 37개이고, 24번의 답 가운데 절반 이상에 나온 이름은 하나도 없다. 새 주 측정 뒤 그 질문 쪽을 다시 열면 **지난번에 본 뒤 새로 불린 곳과 빠진 곳**을 맨 위에 적고, 첫 화면은 지난번에 본 질문과 새 측정 여부를 알린다(이 기기에만 적어 둔다). 자세한 것은 아래 「사람이 다시 볼 때」.
 
@@ -65,7 +70,7 @@ AI 답에는 이 작은 글씨가 없다. 이 사이트는 AI가 부른 이름�
 
 폭 360·390·412px 에서 창 없는 브라우저로 열어 실제로 잰 값이다. 값은 `scripts/phone.py` 가 쓴 것이고 손으로 적은 숫자는 없다. 쪽마다의 표는 [docs/phone.md](docs/phone.md), 원본 값은 `docs/phone.json`.
 
-| 폭 | 가로 넘침(14쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
+| 폭 | 가로 넘침(15쪽) | 36px 보다 작은 단추 | 제목 글자 | 간판 이름 글자 | 「진료과목」 글자 | 단추 높이 | 본문 글자 |
 |---|---|---|---|---|---|---|---|
 | 360px | 없음 | 0 | 25.2px | 22.68px | 11.34px | 48px | 16px |
 | 390px | 없음 | 0 | 27.3px | 24.57px | 12.285px | 48px | 16px |
@@ -79,9 +84,9 @@ AI 답에는 이 작은 글씨가 없다. 이 사이트는 AI가 부른 이름�
 |---|---|---|
 | ![진료과 쪽](docs/shots/category-390.png) | ![병원 쪽](docs/shots/clinic-390.png) | ![빈 결과](docs/shots/empty-390.png) |
 
-| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px |
+| 지금 서 있는 건물 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px |
 |---|---|---|
-| ![받은 답 확인](docs/shots/check-390.png) | ![예시 결과](docs/shots/check-result-390.png) | ![맞혀 보기](docs/shots/quiz-390.png) |
+| ![지금 서 있는 건물](docs/shots/here-390.png) | ![예시 결과](docs/shots/check-result-390.png) | ![맞혀 보기](docs/shots/quiz-390.png) |
 
 이 서비스를 위해 정한 것:
 
@@ -193,10 +198,11 @@ AI 답이 덮지 못한 쪽도 센다. 강남구에는 피부과 전문의가 �
 
 | 주소 | 내용 | 그리는 곳 |
 |---|---|---|
-| `/` | 한 줄 설명, 지역·진료과 고르기, 지난번에 본 질문(이 기기에 적어 둔 것), 이번 주에 센 것 | `src/render.js` `homeBody` |
+| `/` | 한 줄 설명, 지역·진료과 고르기, 위치 단추, 본보기 건물(강남 피부과 질문에서 가장 여러 AI가 부른 두 곳과 전문의 등록이 없는 곳 가운데 가장 여러 AI가 부른 한 곳), 지난번에 본 질문(이 기기에 적어 둔 것), 이번 주에 센 것 | `src/render.js` `homeBody`, `demoPicks` |
 | `/q/{진료과}--{지역}` | 질문 하나: AI가 부른 병원을 층마다 간판으로. `?f=zero` 전문의 없는 곳만, `?f=has` 있는 곳만. 병원마다 지난 4주에 불린 수, 그 지역에 전문의가 등록된 곳 가운데 AI가 부른 수와 부르지 않은 곳 여섯, 4주 동안 답이 바뀐 수 | `questionBody`, `floor`, `nearbySection`, `again` |
 | `/q/{진료과}--{지역}.ics` | 그 질문을 다음 측정 뒤 월요일 낮 12시에 다시 보라는 달력 일정 한 건 | `src/app.js` `questionIcs`, `src/ics.js` |
 | `/quiz/{진료과}--{지역}` | 맞혀 보기: 그 질문에 AI가 부른 병원 여섯 곳(전문의 등록이 있는 곳과 없는 곳을 되도록 반씩, 같은 주에는 같은 문제. 한쪽만 있는 질문은 문제를 내지 않고 그 사실을 적는다). 다 맞히면 「다음 문제」로 같은 지역의 남은 진료과, 그다음 지역으로 이어진다(문제를 내는 질문 404개)의 이름만 보고 고른 뒤 간판을 펼친다. `/quiz` 는 강남 피부과로 보낸다 | `quizBody`, `quizPicks`, `quizNext`, `public/static/app.js` |
+| `/here` | 지금 서 있는 건물: 위치를 보내면(POST 본문, 소수 넷째 자리까지) 500m 안에서 가장 가까운 병원 건물을 찾아 그 건물에 등록된 병·의원을 등록 주소의 층 순서대로 세운다. 층마다 간판, 등록 전문의 수, 이번 주에 AI가 부른 곳인지와 그 질문. 250m 안의 옆 건물 세 채는 접어 둔다. 위치 없이 열면(GET) 예시 자리(서울 선릉역 사거리)의 건물 | `src/app.js` `here`, `src/here.js`, `hereBody`, `signAll` |
 | `/h/{병원 id}` | 병원 하나: 등록 자료, AI가 부른 질문 목록(질문마다 지난 4주에 불린 수), 가까운 전문의 의원 | `clinicBody` |
 | `/c/{진료과}` | 진료과 하나: AI별 비율, 이름만 보고 알 수 있나(등록 이름으로 가른 수), 지역별 줄 | `categoryBody` |
 | `/r/{지역}` | 지역 하나: 진료과별 줄 | `regionBody` |
@@ -215,9 +221,9 @@ AI 답이 덮지 못한 쪽도 센다. 강남구에는 피부과 전문의가 �
 |---|---|---|---|
 | 건강보험심사평가원 「전국 병의원 및 약국 현황」 2026년 9월 | 공공데이터포털 [15051059](https://www.data.go.kr/data/15051059/fileData.do) | 사이트에서 zip 파일을 내려받는다(로그인·키 없음). `scripts/build_registry.py` 가 zip 안의 병원정보·진료과목정보·특수진료·전문병원 표를 읽는다 | 공공누리 제1유형(출처표시) |
 | 의료법 시행규칙 제40조·제41조·제42조 | [국가법령정보센터](https://www.law.go.kr/법령/의료법시행규칙) | 조문(2026년 12월 10일 시행본)을 읽고 화면 설명과 간판 그리는 규칙에 옮겼다 | 법령(자유 이용) |
-| 기기 위치 | 브라우저 Geolocation | 단추를 눌렀을 때만 묻는다. 소수 셋째 자리(약 100m)까지만 서버에 보내고 저장하지 않는다 | - |
+| 기기 위치 | 브라우저 Geolocation | 단추를 눌렀을 때만 묻는다. 가까운 순 보기는 소수 셋째 자리(약 100m)까지, 지금 서 있는 건물은 소수 넷째 자리(약 10m)까지만 본문에 실어 보내고(주소창에 남지 않는다) 저장하지 않는다 | - |
 
-등록 자료에서 쓰는 값: 기관 이름, 종별, 주소, 전화, 개설 연월, 의사 수(일반의·전문의), 진료과목별 전문의 수, 좌표, 난임시술 지정 여부. 병의원 76,700곳을 시군구 256조각으로 나눠 `public/data/reg` 에 둔다.
+등록 자료에서 쓰는 값: 기관 이름, 종별, 주소, 전화, 개설 연월, 의사 수(일반의·전문의), 진료과목별 전문의 수, 좌표, 난임시술 지정 여부. 병의원 76,700곳을 시군구 256조각으로 나눠 `public/data/reg` 에 둔다. 「지금 서 있는 건물」은 같은 행을 좌표 격자(약 1.1km 칸 4,799개, `public/data/grid`, `npm run grid`)로 다시 나눈 것을 읽는다. 쉼표 앞 도로명 주소가 같으면 한 건물로 묶고, 쉼표 뒤의 「5층」「3~4층」「지하1층」「302호」에서 층을 읽는다(`src/here.js` `splitAddr`, `floorOf`).
 
 ## 이름 맞추기
 
@@ -245,10 +251,11 @@ B·C·이웃으로 맞춘 411건은 전부 목록으로 뽑아 한 건씩 읽어
 ## 그 밖의 명령
 
 - 이미 받아 둔 응답으로 다시 만들 때는 `npm run snapshot -- --from ../cache` (호출 0번).
-- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`), `npm run keys`(받은 답 확인이 쓰는 맞추기용 열쇠 `public/data/reg/{시도}/{번호}.k.json`)와 `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`).
+- 등록 자료를 새 달 것으로 바꿀 때: zip 을 받아 `npm run registry -- <zip 경로> 2026-09`, 이어서 `npm run dups`(전국에 같은 본이름이 여럿인 등록 이름 목록 `public/data/reg/dups.json`), `npm run keys`(받은 답 확인이 쓰는 맞추기용 열쇠 `public/data/reg/{시도}/{번호}.k.json`), `npm run bundles`(주간 갱신이 읽는 시도별 묶음 `public/data/reg/{시도}/all.json`), `npm run grid`(지금 서 있는 건물이 읽는 좌표 격자 `public/data/grid/{위도 칸}/{경도 칸}.json`).
 - 갱신을 손으로 한 걸음 돌리기: `curl -X POST -H "Authorization: Bearer <ADMIN_TOKEN>" https://<주소>/admin/refresh`. 주소 끝에 `?reread=12` 를 붙이면 새 주가 없어도 앞의 12문항을 다시 읽어, 서버에서 한 걸음이 끝까지 도는지 볼 수 있다.
 - 한도를 쓰지 않고 갱신을 돌려 보기: `node scripts/replay.mjs ../cache 8798 --next-week` 로 저장한 응답을 다시 내주는 서버를 띄우고, `GENRANK_BASE=http://127.0.0.1:8798` 로 `wrangler dev` 를 띄운다.
 - 휴대폰 폭에서 배치를 재고 화면을 찍기: `python -X utf8 scripts/phone.py http://127.0.0.1:8787` (결과는 `docs/phone.md`, `docs/shots/`).
+- 「지금 서 있는 건물」 확인: `python -X utf8 scripts/here.py http://127.0.0.1:8787` — 브라우저의 위치를 선릉역 사거리와 서면역으로 정해 주고 단추를 실제로 눌러, 그 자리의 건물이 서는지, 주소창과 화면에 좌표가 남지 않는지, 위치를 허용하지 않았을 때의 안내, 첫 화면 높이 안에 본보기 건물의 간판이 들어오는지 본다.
 - 「맞혀 보기」 확인: `python -X utf8 scripts/quiz.py http://127.0.0.1:8787` — 여섯 문제를 번갈아 골라 간판이 펼쳐지는지, 맞힌 수와 결과 복사 글이 맞는지, 「다음 문제」로 넘어가는지 본다.
 - 「지난번 본 뒤 달라진 곳」 확인: `python -X utf8 scripts/since.py http://127.0.0.1:8787` — 창 없는 브라우저로 질문 쪽을 열어, 지난주에 본 것처럼 이 기기의 기록을 고친 뒤 알림·층 표시·첫 화면의 「지난번에 본 질문」을 본다.
 
@@ -274,13 +281,14 @@ B·C·이웃으로 맞춘 411건은 전부 목록으로 뽑아 한 건씩 읽어
 
 ## 시험
 
-`npm test` (Node 내장 시험기, 바깥 호출 없음). 77개. 화면 스크립트의 「지난번 본 뒤 달라진 곳」은 `scripts/since.py` 가 창 없는 브라우저로 열어 열한 가지를 확인한다. 「맞혀 보기」는 `scripts/quiz.py` 가 같은 방법으로 실제로 눌러 본다(고르면 간판이 펼쳐지는지, 맞힌 수, 결과 복사 글).
+`npm test` (Node 내장 시험기, 바깥 호출 없음). 87개. 화면 스크립트의 「지난번 본 뒤 달라진 곳」은 `scripts/since.py` 가 창 없는 브라우저로 열어 열한 가지를 확인한다. 「맞혀 보기」는 `scripts/quiz.py` 가 같은 방법으로 실제로 눌러 본다(고르면 간판이 펼쳐지는지, 맞힌 수, 결과 복사 글). 「지금 서 있는 건물」은 `scripts/here.py` 가 브라우저의 위치를 정해 주고 단추를 눌러 본다.
 
 - `test/match.test.mjs` 이름 맞추기 규칙(잘못 맞추면 안 되는 경우 포함)
 - `test/snapshot.test.mjs` 응답 → 화면용 기록, 집계, 지난 4주 칸(`cells_4w`) 세기
 - `test/paste.test.mjs` 받은 답에서 이름 뽑기(이름이 아닌 말 버리기), 열쇠로 고른 후보만 견줘도 통째로 견준 것과 같은지, 조각 글에서 줄 꺼내기
 - `test/refresh.test.mjs` 주간 갱신: 새 주 판단, 한도 남기기, 오류 뒤 쉬기, 키를 저장하지 않음(SQLite 로 실제 저장소 코드 실행)
 - `test/render.test.mjs` 간판·창문·층, 이스케이프, API 호출부의 키 다루기
+- `test/here.test.mjs` 지금 서 있는 건물: 층 표기 읽기(층·범위·지하·호수), 주소를 건물로 묶기, 가까운 건물 고르기, 한의원·치과와 자료가 어긋난 곳은 판단하지 않기, `/here` 가 보낸 좌표를 화면에 되돌려 적지 않는지
 - `test/site.test.mjs` 지어낸 자료로 만든 작은 사이트에서 주소마다 쪽을 그려 본다(제목·설명·공유 그림·GenRank.com 링크·측정 주, 전문의가 등록된 곳 중 AI가 부른 수, 지난 4주에 불린 수, 받은 답 확인, 빈 결과, 404·405·500, sitemap·robots)
 - `test/real.test.mjs` 실제 스냅샷으로 질문 646쪽·진료과 11쪽·지역 81쪽을 모두 그려 본다. 「등록된 곳 중 AI가 부른 수」가 목록과 맞는지도 본다(스냅샷이 없으면 건너뜀)
 
@@ -292,10 +300,11 @@ src/render.js     쪽 그리기 · src/html.js 이스케이프
 src/match.js      이름 맞추기 · src/snapshot.js 응답 → 기록·집계 · src/subjects.js 진료과·AI·지역 표
 src/paste.js      받은 답에서 병원 이름 뽑기, 열쇠로 후보 줄 고르기(/check)
 src/ics.js        「다음 측정 뒤에 다시 보기」 달력 일정 파일(.ics)
+src/here.js       지금 서 있는 건물: 좌표 격자, 주소 → 건물·층, 가까운 건물 고르기(/here)
 src/upstream.js   GenRank.com API 호출 · src/refresh.js 주간 갱신 · src/store.js, src/sqlstore.js 저장소
 src/data.js       저장한 자료 읽기(정적 스냅샷 + 갱신분)
-public/static/    화면 CSS·JS · public/og/ 공유 그림 · public/data/reg, near 등록 자료
-scripts/          build_registry.py(등록 자료), keys.mjs(맞추기용 열쇠), snapshot.mjs(스냅샷), og.py(공유 그림), phone.py(휴대폰 실측), since.py(지난번 본 뒤 달라진 곳 확인), quiz.py(맞혀 보기 확인), facts.mjs, sample.mjs, replay.mjs
+public/static/    화면 CSS·JS · public/og/ 공유 그림 · public/data/reg, near 등록 자료 · public/data/grid 좌표 격자(만들어 쓰는 파일)
+scripts/          build_registry.py(등록 자료), keys.mjs(맞추기용 열쇠), grid.mjs(좌표 격자), snapshot.mjs(스냅샷), og.py(공유 그림), phone.py(휴대폰 실측), since.py(지난번 본 뒤 달라진 곳 확인), quiz.py(맞혀 보기 확인), here.py(지금 서 있는 건물 확인), facts.mjs, sample.mjs, replay.mjs
 docs/             facts.md(센 숫자), phone.md·phone.json·shots/(휴대폰 실측)
 ```
 

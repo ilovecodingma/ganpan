@@ -32,7 +32,7 @@ test('실제 스냅샷 — 첫 화면: 한 줄 설명, 고르기, 이번 주 숫
   const { res, text } = await get('/');
   assert.equal(res.status, 200); checkHead(text, '/');
   assert.match(text, /<h1[^>]*>AI가 추천한 병원/);
-  assert.match(text, /<form class="pick" action="\/go"/);
+  assert.match(text, /<form class="pick pick--home" action="\/go"/);
   assert.match(text, /genrank\.com\/ko-kr\/c\/services-health-dermatology/);
   assert.match(text, /class="wk">2026년 \d+월 \d+일 주/);
 });
@@ -177,7 +177,7 @@ test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모�
   assert.equal(maps.length, 17);
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); sm += r.text; }
-  assert.equal(sm.match(/<loc>/g).length, 4 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
+  assert.equal(sm.match(/<loc>/g).length, 5 + Object.keys(index.leaves).length + regions.length + Object.keys(index.qs).length + ids.length);
   assert.ok(sm.includes('<loc>https://ganpan.example/q/services-health-dermatology--seoul-gangnam</loc>'));
 });
 

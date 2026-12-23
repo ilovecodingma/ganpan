@@ -4,7 +4,10 @@
    순서: 한 줄 결론 → 등록된 곳 중 AI가 부른 수 → 출처와 측정 주 → 걸러 보기 → 층(간판·창·부른 AI·지난 4주에 불린 수·전화) → AI가 부르지 않은 곳 → 이 답은 매주 바뀝니다 → 간판 읽는 법.
    색 여섯: 벽 --wall, 글자 --ink, 간판 초록 --sign, 틀 --frame, 불빛 --lit, 강조 빨강 --hl. 그라데이션·유리 상자·이모지·색 띠 카드는 쓰지 않는다. 대비는 본문 11.4:1, 보조 글자 6.2:1.
    글자: 본문 16px, 제목 clamp(25px,7vw,38px), 설명 13px 이상, 낱말에서 끊기(keep-all). 누르는 곳: 단추·걸러 보기·차림표 높이 44px 이상, 전화 단추는 층마다 가장 넓고 짙은 단추 하나.
-   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 14쪽). */
+   여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 15쪽).
+   첫 화면: 고르기 칸(두 칸 + 단추) → 위치 단추 → 본보기 건물. 폭 390·높이 780 화면에서 첫 간판이 접히기 전에 보여야 한다(scripts/here.py 가 잰다).
+   지금 서 있는 건물(.bldg--here): 질문이 아니라 실제 건물 한 채. 층 번호판(.plate)은 등록 주소의 층, 창 하나는 과목을 가리지 않고 등록된 전문의 한 명.
+   한의원·치과, 의사 수 0, 이름과 전문의 수가 어긋난 곳은 창을 그리지 않는다(.floor--na). AI가 부른 층에는 노란 꼬리표(.who .ai) 하나. */
 :root{--wall:#d8d2c4;--wall2:#cbc4b3;--ink:#1c1b19;--sub:#4a463e;--panel:#fbfaf6;--frame:#191a1d;--sign:#0f3d2e;--lit:#ffc94d;--dark:#2b2e34;--hl:#a12b1f}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -20,7 +23,8 @@ a{color:var(--sign);text-underline-offset:3px}
 .nav{display:flex;gap:2px;overflow-x:auto;margin:0 -16px;padding:0 10px}
 .nav a{color:#fff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 8px;white-space:nowrap;border-bottom:4px solid transparent;min-height:44px}
 .nav a:hover{border-bottom-color:var(--lit)}
-@media (max-width:380px){.nav a{padding:12px 6px;font-size:13.5px}}
+@media (max-width:420px){.nav a{padding:12px 6px}}
+@media (max-width:380px){.nav a{font-size:13px}}
 .nav b{background:var(--lit);color:var(--frame);border-radius:9px;padding:0 6px;font-size:12px}
 main{max-width:760px;margin:0 auto;padding:18px 16px 40px}
 .crumb{font-size:13px;color:var(--sub);margin-bottom:6px}
@@ -104,6 +108,23 @@ main .notice{margin:12px 0}
 .pick label{display:grid;gap:4px;font-weight:800;font-size:14px}
 .pick select,.pick input{min-height:48px;font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--frame);border-radius:3px;background:var(--panel);color:var(--ink);width:100%}
 .pick textarea{min-height:168px;font:inherit;font-weight:400;font-size:16px;line-height:1.5;padding:10px;border:2px solid var(--frame);border-radius:3px;background:var(--panel);color:var(--ink);width:100%;resize:vertical}
+.pick--home{grid-template-columns:1fr 1fr;gap:10px 8px;padding:12px;margin:12px 0 8px}
+.pick--home label{min-width:0}
+.pick--home .btn{grid-column:1/-1}
+/* 지금 서 있는 건물: 위치 단추 하나. 고르기 칸 바로 아래, 같은 너비 */
+.here{display:grid;gap:4px;margin:8px 0 2px}
+.here .btn{width:100%;min-height:50px;font-size:16px}
+.here__f{margin:4px 0 0}
+.demo .h2{margin-top:22px}
+.demo__go{display:flex;margin:8px 0 18px}
+.bldg--demo .floor{padding-bottom:12px}
+.bldg--here .floor{padding-left:58px}
+.bldg--here .plate{width:44px;font-size:10.5px}
+.who .ai{display:inline-block;background:var(--lit);color:var(--ink);border:2px solid var(--frame);padding:0 6px;font-size:12.5px;font-weight:800;margin-right:2px}
+.who--no{color:var(--sub)}
+.side__b{border-bottom:1px solid rgba(0,0,0,.28)}
+.side__b summary{display:block;min-height:48px;padding:10px 2px;cursor:pointer;font-size:16px;line-height:1.45}
+.side__m{display:block;font-size:13.5px;color:var(--sub)}
 .alt{margin:-4px 0 14px;font-size:15px;font-weight:700}
 .alt a{display:inline-block;padding:10px 0;min-height:44px}
 .btn--go{min-height:50px;font-size:17px}
@@ -173,6 +194,8 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 @media (min-width:700px){
   .how__pair{grid-template-columns:1fr 1fr}
   .pick{grid-template-columns:1fr 1fr auto;align-items:end}
+  .pick--home{grid-template-columns:1fr 1fr auto}.pick--home .btn{grid-column:auto}
+  .bldg--here .floor{padding-left:72px}.bldg--here .plate{width:50px}
   .pick--find{grid-template-columns:1fr 1fr 1fr auto}
   .pick--check{grid-template-columns:1fr 1fr}
   .pick--check .pick__wide{grid-column:1/-1}

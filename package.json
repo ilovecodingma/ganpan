@@ -6,12 +6,13 @@
   "description": "간판의 작은 글씨 — AI가 추천한 병원에 그 과 전문의가 있는지 등록 자료로 본다 (GenRank.com API v2)",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "node scripts/keys.mjs && node scripts/bundles.mjs && wrangler deploy",
+    "deploy": "node scripts/keys.mjs && node scripts/bundles.mjs && node scripts/grid.mjs && wrangler deploy",
     "test": "node --test \"test/*.test.mjs\"",
     "registry": "python -I -X utf8 scripts/build_registry.py",
     "dups": "node scripts/dups.mjs",
     "bundles": "node scripts/bundles.mjs",
     "keys": "node scripts/keys.mjs",
+    "grid": "node scripts/grid.mjs",
     "snapshot": "node scripts/snapshot.mjs",
     "og": "python -X utf8 scripts/og.py",
     "phone": "python -X utf8 scripts/phone.py"

@@ -1,7 +1,8 @@
 // 화면 조각. 전부 서버에서 문자열로 짓는다(첫 HTML 에 내용이 들어 있다).
 import { html, raw, num, pct, weekLabel, monthLabel } from './html.js';
 import { LEAVES, LEAF_KEYS, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
-import { specialists, signHasSubject, judge, signLabel } from './snapshot.js';
+import { specialists, signHasSubject, signSubjects, isAltKind, judge, signLabel } from './snapshot.js';
+import { shortAddr as hereAddr, distanceLabel as hereDist, HERE_FAR } from './here.js';
 import { remindAt } from './ics.js';
 
 export const SITE = '간판의 작은 글씨';
@@ -9,7 +10,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '13';
+const ASSET_V = '14';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -38,7 +39,7 @@ ${o.jsonld ? raw('<script type="application/ld+json">' + JSON.stringify(o.jsonld
 </head><body>
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 <header class="top"><a class="brand" href="/" aria-label="${SITE} 첫 화면"><span class="brand__nm">간판의</span><span class="brand__jr">작은 글씨</span></a>
-<nav class="nav" aria-label="주 메뉴"><a href="/">지역·진료과</a><a href="/check">받은 답 확인</a><a href="/find">이름으로 찾기</a><a href="/my">내 후보 <b id="savedCount" hidden></b></a></nav></header>
+<nav class="nav" aria-label="주 메뉴"><a href="/">지역·진료과</a><a href="/here">지금 여기</a><a href="/check">받은 답</a><a href="/find">이름 찾기</a><a href="/my">내 후보 <b id="savedCount" hidden></b></a></nav></header>
 ${notes.includes('slow-store') || notes.includes('store-error') ? html`<p class="notice" role="status">새 주 자료를 읽는 데 시간이 걸려, 저장해 둔 자료를 먼저 보여 드립니다. 잠시 뒤 새로 고치면 최신 주가 나옵니다.</p>` : ''}
 ${o.mix ? html`<p class="notice" role="status">새 주(${weekLabel(o.mix.week)}) 자료를 받는 중입니다. 이 쪽의 질문 ${num(o.mix.n)}개 가운데 ${num(o.mix.old)}개는 아직 그 전 주 측정분이라, 아래 숫자에는 두 주가 섞여 있습니다.</p>` : ''}
 <main id="main">${o.body}</main>
@@ -336,6 +337,7 @@ ${picks.length ? html`<p class="lead">AI에게 「${q.text}」라고 물었더�
 <a class="floor__sign" href="/h/${row[0]}?from=${q.slug}">${sign(row, q.leaf, 'span')}</a>
 ${windows(f.sp, w)}
 <p class="facts"><b>${spText(row, q.leaf)}</b>${it.n !== row[1] ? html` · 등록 이름 「${row[1]}」` : ''} · <a href="/q/${q.slug}#h-${row[0]}">이 병원의 층 보기</a></p>
+<p class="who">AI ${(q.models || MODEL_IDS).length}곳 중 <b>${it.m.length}곳</b>이 부름 <a class="src" href="${it.e ? grEntity(it.e) : grQuestion(q.slug)}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(q.week)}</span></p>
 </details></li>`;
   })}</ol>
 <div class="notice quiz__score" id="quizScore" role="status" aria-live="polite" hidden>
@@ -383,6 +385,121 @@ ${byQ.length ? html`<ul class="qlist">${byQ.map((m) => {
 </section>
 ${ctx.nearby}
 ${howToRead(leafKey)}`;
+}
+
+/* ───────── 지금 서 있는 건물 ───────── */
+
+// 과목 번호 → 그 과 하나만 다루는 진료과(「물을 말」에 쓴다)
+const LEAF_OF_SUBJ = SUBJECTS.map((_, k) => LEAF_KEYS.find((key) => LEAVES[key].subj.length === 1 && LEAVES[key].subj[0] === k && !LEAVES[key].fert) || null);
+
+/** 진료과를 정하지 않고 그린 간판: 등록 이름, 그리고 의원이 이름에 넣지 못한 진료과목은 이름의 절반 크기 글자로 */
+export function signAll(row, tag = 'span') {
+  const on = signSubjects(row[1]);
+  const jr = row[2] === '의원' ? Object.keys(row[10]).map(Number).sort((a, b) => a - b).filter((k) => !on.includes(k)).map((k) => SUBJECTS[k]) : [];
+  const len = String(row[1]).replace(/\s/g, '').length;
+  const size = len >= 12 ? ' sign--xl' : len >= 10 ? ' sign--l' : '';
+  return html`<${raw(tag)} class="sign${jr.length ? ' sign--jr' : ''}${size}"><span class="sign__nm">${row[1]}</span>${jr.length ? html`<span class="sign__jr">진료과목 <b>${jr.join('·')}</b></span>` : ''}</${raw(tag)}>`;
+}
+
+/** 건물 안의 한 층: 등록된 병·의원 한 곳. 창은 과목을 가리지 않고 등록된 전문의 한 명에 하나 */
+function hereFloor(f, o) {
+  const row = f.row;
+  const on = signSubjects(row[1]);
+  const declared = Object.keys(row[10]).map(Number).sort((a, b) => a - b);
+  const bySubj = declared.map((k) => {
+    const v = row[10][String(k)];
+    return v > 0 ? `${SUBJECTS[k]} 전문의 ${v}명` : on.includes(k) ? `간판에는 ${SUBJECTS[k]}, 등록 전문의 수는 0` : `${SUBJECTS[k]} 전문의 등록 없음`;
+  });
+  const alt = isAltKind(row);
+  const nodoc = !row[7];
+  const mine = declared.reduce((s, k) => s + (row[10][String(k)] || 0), 0);   // 간판에 올린 과목(아홉 과목 안)의 전문의 수
+  const head = alt ? `${row[2]}입니다 · 의과 전문의 자료와 견주지 않음`
+    : nodoc ? '등록 자료에 의사 수가 0명으로 올라 있어 판단하지 않음'
+      : bySubj.length ? bySubj.join(' · ') : row[9] > 0 ? `전문의 ${row[9]}명` : '전문의 등록 없음';
+  // 창에는 불이 켜졌는데 간판의 과목에는 전문의가 없는 곳: 등록된 전문의가 다른 과 전문의라는 것을 적는다
+  const other = !alt && !nodoc && declared.length && mine === 0 && row[9] > 0 ? `등록된 전문의 ${row[9]}명은 다른 과 전문의` : '';
+  // 이름에는 과목이 있는데 그 과 전문의 수가 0 으로 올라 있으면 자료가 어긋난 것이라 있다·없다를 말하지 않는다(질문 쪽과 같은 규칙)
+  const odd = !alt && !nodoc && mine === 0 && declared.some((k) => on.includes(k));
+  const off = !alt && !nodoc && !odd && (declared.length ? mine === 0 : !row[9]);
+  const bits = [other, doctorsText(row), openedText(row[6])].filter(Boolean);
+  const mt = o.mentions[row[0]];
+  const called = o.called.has(row[0]);
+  const leafKey = declared.length ? LEAF_OF_SUBJ[declared[0]] : null;
+  const tel = telHref(row[5]);
+  return html`<li class="floor${alt || nodoc || odd ? ' floor--na' : off ? ' floor--off' : ' floor--on'}" id="h-${row[0]}">
+<span class="plate" aria-hidden="true">${f.label || '–'}</span>
+${called ? html`<a class="floor__sign" href="/h/${row[0]}">${signAll(row)}</a>` : html`<span class="floor__sign">${signAll(row)}</span>`}
+${alt || nodoc || odd ? '' : windows(row[9], '등록')}
+<p class="facts"><b>${head}</b>${bits.map((b) => html` · ${b}`)}${f.label ? '' : ' · 등록 주소에 층이 없음'}</p>
+${mt ? html`<p class="who"><b class="ai">AI가 부른 곳</b> 「${mt.text}」에 AI ${mt.of}곳 중 <b>${mt.k}곳</b>${mt.n > 1 ? html`, 부른 질문은 모두 ${mt.n}개` : ''}
+ <a class="src" href="${grQuestion(mt.slug)}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(mt.week)}</span></p>`
+    : called ? html`<p class="who"><b class="ai">AI가 부른 곳</b> <a href="/h/${row[0]}">부른 질문 보기</a> <span class="wk">${weekLabel(o.week)}</span></p>`
+      : html`<p class="who who--no">이번 주 AI가 부르지 않은 곳</p>`}
+<div class="act">
+${tel ? html`<a class="btn btn--call" href="${tel}">전화 ${row[5]}</a>` : ''}
+${leafKey ? html`<button class="btn" type="button" data-copy="${askLine(leafKey)}">물을 말 복사</button>` : ''}
+<a class="btn" href="${mapHref(row)}" rel="noopener nofollow">지도</a>
+${mt ? html`<button class="btn" type="button" data-save="${row[0]}" data-name="${row[1]}" data-slug="${mt.slug}" aria-pressed="false">담기</button>` : ''}
+</div>
+</li>`;
+}
+
+/** 건물 한 채에서 센 것: 그린 층 수, AI가 부른 곳, 간판에 작은 글씨가 붙는 의원 */
+export function hereTally(b, called) {
+  let ai = 0; let jr = 0;
+  for (const f of b.floors) {
+    if (called.has(f.row[0])) ai++;
+    if (f.row[2] === '의원') {
+      const on = signSubjects(f.row[1]);
+      if (Object.keys(f.row[10]).some((k) => !on.includes(Number(k)))) jr++;
+    }
+  }
+  return { shown: b.floors.length, ai, jr };
+}
+
+function hereBldg(b, o) {
+  return html`<ol class="bldg bldg--here">${b.floors.map((f) => hereFloor(f, o))}</ol>
+${b.total > b.floors.length ? html`<p class="fine">이 건물에 등록된 병·의원은 ${b.total}곳입니다. 높은 층부터 ${b.floors.length}곳만 그렸습니다.</p>` : ''}`;
+}
+
+/**
+ * 「지금 서 있는 건물」 쪽. 위치를 받으면 가장 가까운 병원 건물을, 받지 않았으면 예시 자리의 건물을 세운다.
+ * o.state: mine 내 위치 · ex 예시 · nopos 위치를 받지 못함 · out 우리나라 밖
+ */
+export function hereBody(o) {
+  const b0 = o.list[0];
+  const t = b0 ? hereTally(b0, o.called) : null;
+  const mine = o.state === 'mine';
+  const where = b0 ? html`<b>${hereAddr(b0.key)}</b>${b0.name ? ` ${b0.name}` : ''}` : '';
+  const said = { nopos: '위치를 받지 못해 예시를 보여 드립니다.', out: '우리나라 밖의 위치라 예시를 보여 드립니다.' }[o.state] || '';
+  return html`
+<nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › 지금 서 있는 건물</nav>
+<h1 class="h1">지금 서 있는 건물의 <span class="nb">간판 다시 읽기</span></h1>
+<form class="here" action="/here" method="post" data-here>
+<input type="hidden" name="lat" value=""><input type="hidden" name="lng" value="">
+<button class="btn btn--go" type="submit">${mine ? '지금 자리에서 다시 찾기' : '내 위치로 보기'}</button>
+<span class="geo__st" role="status" aria-live="polite">${said}</span>
+</form>
+<p class="fine">위치는 가장 가까운 병원 건물을 찾는 데만 쓰고 저장하지 않습니다. 주소창에도 남지 않습니다.</p>
+${b0 ? html`<p class="lead">${mine
+    ? (b0.d < 15 ? html`지금 서 있는 곳은 ${where} 앞입니다.` : html`가장 가까운 병원 건물은 ${where}, 여기서 <b>${hereDist(b0.d)}</b>입니다.`)
+    : html`예시로 고른 자리(${o.exLabel})에서 가장 가까운 병원 건물은 ${where}입니다.`}
+ ${b0.total === 1
+    ? html`이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 ${t.ai ? '부른' : '부르지 않은'} 곳입니다.`
+    : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 <b>${t.ai}곳</b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 <b class="hl">${t.jr}곳</b>입니다.`}</p>
+<p class="meta">AI 답 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> 질문 ${num(o.qCount)}개 · 등록 자료 ${monthLabel(o.regMonth)}</p>
+${hereBldg(b0, o)}
+<p class="fine">층은 등록 주소에 적힌 층·호수대로 놓았습니다. 간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 과목을 가리지 않고 등록된 전문의 한 명, 꺼진 창 셋은 0명. 한의원과 치과는 의과 전문의 자료와 견주지 않아 창을 그리지 않았습니다.</p>
+${o.list.length > 1 ? html`<section class="side" aria-labelledby="side-h"><h2 class="h2" id="side-h">옆 건물</h2>
+<p class="fine">휴대폰이 알려 주는 위치는 수십 미터 어긋날 수 있습니다. 서 있는 건물이 위에 없으면 여기서 찾으세요.</p>
+${o.list.slice(1).map((b) => {
+    const s = hereTally(b, o.called);
+    return html`<details class="side__b"><summary><b>${hereAddr(b.key)}</b>${b.name ? ` ${b.name}` : ''} <span class="side__m">${hereDist(b.d)} · 병·의원 ${b.total}곳 · AI가 부른 곳 ${s.ai}곳</span></summary>
+${hereBldg(b, o)}</details>`;
+  })}</section>` : ''}`
+    : html`<div class="empty"><p class="empty__t">${mine ? `여기서 ${HERE_FAR}m 안에 등록된 병·의원이 없습니다.` : '예시 자리의 자료를 읽지 못했습니다.'}</p>
+<p><a href="/">지역과 진료과로 보기</a> · <a href="/find">병원 이름으로 찾기</a></p></div>`}
+${howToRead(null)}`;
 }
 
 /* ───────── 목록 쪽 ───────── */
@@ -438,6 +555,38 @@ export function barLine(zero, one) {
   return html`<span class="bar" role="img" aria-label="전문의 등록이 없는 곳 ${p}%"><i style="width:${p}%"></i></span>`;
 }
 
+/** 첫 화면의 본보기 건물에 세울 층: 가장 여러 AI가 부른 두 곳과, 그 과 전문의 등록이 없는 곳 가운데 가장 여러 AI가 부른 한 곳 */
+export function demoPicks(q) {
+  const ones = q.items.filter((it) => it.st === 'one');
+  const top = ones.slice(0, 2);
+  const zero = ones.find((it) => !top.includes(it) && factsOf(q.hosp[it.id], q.leaf).zero);
+  return (zero ? [...top, zero] : ones.slice(0, 3)).map((it) => ({ it, n: ones.length - ones.indexOf(it), zero: it === zero }));
+}
+
+/** 첫 화면에 바로 서 있는 건물 한 채: 고르기 칸의 처음 값(강남구·피부과)에 AI가 부른 병원 가운데 세 층 */
+function demoSection(q) {
+  const leaf = LEAVES[q.leaf];
+  const picks = demoPicks(q);
+  const total = q.items.filter((it) => it.st === 'one').length;
+  if (!picks.length) return '';
+  return html`<section class="demo" aria-labelledby="demo-h">
+<h2 class="h2" id="demo-h">「${q.text}」에 AI가 부른 건물</h2>
+<ol class="bldg bldg--demo">${picks.map(({ it, n }) => {
+    const row = q.hosp[it.id];
+    const f = factsOf(row, q.leaf);
+    return html`<li class="floor${f.has ? ' floor--on' : f.zero ? ' floor--off' : ' floor--na'}">
+<span class="plate" aria-hidden="true">${n}F</span>
+<a class="floor__sign" href="/q/${q.slug}#h-${row[0]}">${sign(row, q.leaf, 'span')}</a>
+${f.why ? '' : windows(f.sp, leaf.word)}
+<p class="facts"><b>${spText(row, q.leaf)}</b></p>
+<p class="who">AI ${q.models.length}곳 중 <b>${it.m.length}곳</b>이 부름 <a class="src" href="${it.e ? grEntity(it.e) : grQuestion(q.slug)}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(q.week)}</span></p>
+</li>`;
+  })}</ol>
+<p class="fine">AI가 부른 ${total}곳 가운데 ${picks.some((x) => x.zero) ? `가장 여러 AI가 부른 두 곳과, ${leaf.word} 전문의 등록이 없는 곳 중 가장 여러 AI가 부른 한 곳입니다` : '가장 여러 AI가 부른 곳들입니다'}. 불 켜진 창 하나가 등록된 ${leaf.word} 전문의 한 명, 꺼진 창 셋은 0명.</p>
+<p class="demo__go"><a class="btn" href="/q/${q.slug}">${total}층 모두 보기</a></p>
+</section>`;
+}
+
 export function homeBody(index, regions, ctx) {
   const d = index.leaves['services-health-dermatology'];
   const dn = nameCounts('services-health-dermatology', d);
@@ -445,11 +594,18 @@ export function homeBody(index, regions, ctx) {
   const sidos = regions.filter((r) => r.level === 'sido').sort((a, b) => bySido(a.slug, b.slug));
   return html`
 <h1 class="h1">AI가 추천한 병원,<br><span class="nb">그 과 전문의가 있는지</span> <span class="nb">등록 자료로 봅니다</span></h1>
-<form class="pick" action="/go" method="get">
+<form class="pick pick--home" action="/go" method="get">
 <label>지역 <select name="region" required>${sidos.map((s) => html`<optgroup label="${s.name}">${s.leaves.length ? html`<option value="${s.slug}">${SIDO_NAME[s.slug] || s.name} 전체</option>` : ''}${regions.filter((r) => r.parent === s.slug).map((r) => html`<option value="${r.slug}"${r.slug === 'seoul-gangnam' ? raw(' selected') : ''}>${r.name}</option>`)}</optgroup>`)}</select></label>
 <label>진료과 <select name="leaf" required>${Object.entries(LEAVES).map(([k, v]) => html`<option value="${k}">${v.label}</option>`)}</select></label>
 <button class="btn btn--go" type="submit">간판 보기</button>
 </form>
+<form class="here" action="/here" method="post" data-here>
+<input type="hidden" name="lat" value=""><input type="hidden" name="lng" value="">
+<button class="btn btn--here" type="submit">지금 서 있는 건물의 간판 보기</button>
+<span class="geo__st" role="status" aria-live="polite"></span>
+</form>
+<p class="fine here__f">병원 건물 앞에서 누르면 그 건물에 등록된 병·의원을 층마다 세웁니다. 위치는 저장하지 않습니다. <a href="/here">예시 보기</a></p>
+${ctx.demo ? demoSection(ctx.demo) : ''}
 <p class="alt">AI에게 이미 답을 받았다면 <a href="/check">받은 답을 붙여 넣어 간판으로 읽기</a></p>
 <p class="alt">AI가 부른 병원 여섯 곳, 전문의가 등록된 곳은? <a href="/quiz">이름만 보고 맞혀 보기</a></p>
 <section class="recent" id="recent" data-week="${index.week}" aria-labelledby="recent-h" hidden>
@@ -660,7 +816,7 @@ export function aboutBody(index, status) {
 <li>질문 지역에서 못 찾은 이름은 같은 시도의 다른 시군구에서 한 번 더 찾습니다. 이름에 붙은 동네 낱말이 그곳 주소와 맞거나, 전국 등록 자료에 그 이름이 하나뿐이면서 질문 지역에서 15km 안(병원급은 거리 제한 없음)일 때만 받아들이고, 「등록 주소는 이 질문의 지역 밖」이라고 적습니다.</li>
 <li>같은 이름이 여럿이고 가를 근거가 없으면 맞추지 않습니다. 못 찾은 이름도 그대로 보여 주고 모든 집계에서 뺍니다.</li>
 </ol>
-<p class="fine">이번 주 피부과: 맞음 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].one : 0)}건, 여럿 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].many : 0)}건, 못 찾음 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].none : 0)}건.</p></section>
+<p class="fine">이번 주 피부과: 맞음 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].one : 0)}건, 여럿 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].many : 0)}건, 못 찾음 ${num(index.leaves['services-health-dermatology'] ? index.leaves['services-health-dermatology'].none : 0)}건. <a href="${grCategory('services-health-dermatology')}" rel="noopener">GenRank.com 피부과</a> <span class="wk">${weekLabel(index.week)}</span></p></section>
 <section><h2 class="h2">읽을 때 알아 둘 것</h2>
 <ul class="plain">
 <li>전문의 수는 ${monthLabel(index.regMonth)} 등록 값입니다. 그 뒤 의사가 바뀌었을 수 있습니다.</li>

@@ -7,7 +7,7 @@
 
 | 폭 | 가로 넘침 | 화면 밖으로 나간 요소 | 36px 보다 작은 단추 | 제목 글자 | 간판 폭×높이 | 간판 이름 글자 | 「진료과목」 글자 | 창 하나 | 단추 높이 | 본문 글자 | 첫 층이 시작하는 높이 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 360px | 없음 | 0 | 0 | 25.2px | 256×70 | 22.68px | 11.34px | 20×24 | 48px | 16px | 606px |
+| 360px | 없음 | 0 | 0 | 25.2px | 256×70 | 22.68px | 11.34px | 20×24 | 48px | 16px | 605px |
 | 390px | 없음 | 0 | 0 | 27.3px | 286×73 | 24.57px | 12.285px | 20×24 | 48px | 16px | 562px |
 | 412px | 없음 | 0 | 0 | 28.84px | 308×76 | 25.956px | 12.978px | 20×24 | 48px | 16px | 517px |
 
@@ -32,6 +32,7 @@
 | 받은 답 확인 `/check` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 받은 답 확인(예시 결과) `/check?…` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 맞혀 보기 `/quiz/services-health-dermatology--seoul-gangnam` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
+| 지금 서 있는 건물(예시 자리) `/here` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 | 병원 `/h/55f68395e46f` | 넘침 없음 | 넘침 없음 | 넘침 없음 |
 
 재는 방법: 쪽을 연 뒤 `document.documentElement.scrollWidth` 가 화면 폭보다 큰지, `main` 안에서 오른쪽 끝이 화면 밖으로 나간 요소가 몇 개인지, 단추·고르기 상자 가운데 높이나 폭이 36px 보다 작은 것이 몇 개인지 센다.
@@ -50,8 +51,8 @@
 |---|---|---|---|
 | ![병원 쪽](shots/clinic-390.png) | ![지역](shots/region-390.png) | ![내 후보](shots/my-390.png) | ![자료와 방법](shots/about-390.png) |
 
-| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px |
-|---|---|---|
-| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) | ![맞혀 보기](shots/quiz-390.png) |
+| 받은 답 확인 390px | 받은 답 확인(예시 결과) 390px | 맞혀 보기 390px | 지금 서 있는 건물 390px |
+|---|---|---|---|
+| ![받은 답 확인](shots/check-390.png) | ![예시 결과](shots/check-result-390.png) | ![맞혀 보기](shots/quiz-390.png) | ![지금 서 있는 건물](shots/here-390.png) |
 
 폭 360·412px 화면: `shots/home-360.png`, `shots/home-412.png`, `shots/question-360.png`, `shots/question-412.png`. 긴 화면 전체: `shots/home-390-full.png`, `shots/question-390-full.png`, `shots/category-390-full.png`, `shots/check-result-390-full.png`.

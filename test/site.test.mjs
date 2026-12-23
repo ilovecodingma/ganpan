@@ -28,7 +28,7 @@ test('첫 화면은 서버가 그린 HTML 에 한 줄 설명·고르기·이번 
   const { res, text } = await get('/');
   assert.equal(res.status, 200); assert.match(res.headers.get('content-type'), /text\/html/); checkHead(text, '/');
   assert.match(text, /<h1[^>]*>AI가 추천한 병원/);
-  assert.match(text, /<form class="pick" action="\/go"/);
+  assert.match(text, /<form class="pick pick--home" action="\/go"/);
   assert.ok(text.includes(`https://www.genrank.com/ko-kr/c/${D}`)); assert.match(text, /class="wk">2026년 12월 20일 주/);
   // 본보기 질문 하나에서 「전문의가 등록된 곳 가운데 AI가 부른 곳」을 세어 적고, 그 질문의 GenRank.com 쪽으로 잇는다
   const ex = (/<p class="fact__ex">([\s\S]*?)<\/p>\s*<p class="meta">([\s\S]*?)<\/p>/.exec(text) || []);
@@ -283,7 +283,7 @@ test('robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있�
   let sm = '';
   for (const m of maps) { const r = await get(m); assert.equal(r.res.status, 200, m); assert.match(r.res.headers.get('content-type'), /xml/); sm += r.text; }
   const n = Object.keys(site.index.leaves).length + site.files['regions.json'].length + Object.keys(site.index.qs).length + site.files['ids.json'].length;
-  assert.equal(sm.match(/<loc>/g).length, 4 + n);                    // 첫 화면·자료와 방법·이름으로 찾기·받은 답 확인
+  assert.equal(sm.match(/<loc>/g).length, 5 + n);                    // 첫 화면·자료와 방법·이름으로 찾기·받은 답 확인·지금 서 있는 건물
   assert.ok(sm.includes('<loc>https://ganpan.example/check</loc>'));
   assert.ok(sm.includes(`<loc>https://ganpan.example/q/${D}--seoul-gangnam</loc>`)); assert.ok(sm.includes('<loc>https://ganpan.example/h/aaaaaaaaaa01</loc>'));
   assert.equal((await get('/sitemap-h-g.xml')).res.status, 404);

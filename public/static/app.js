@@ -76,6 +76,32 @@
   });
   count();
 
+  // 지금 서 있는 건물: 위치를 한 번 받아 소수 넷째 자리(약 10m)까지만 본문에 실어 /here 로 보낸다. 주소창에는 남지 않는다
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target.closest('[data-here]'); if (!form) return;
+    var lat = form.elements.lat; var lng = form.elements.lng;
+    if (lat.value && lng.value) return;
+    ev.preventDefault();
+    var st = form.querySelector('.geo__st'); var btn = form.querySelector('button');
+    if (!navigator.geolocation) { st.textContent = '이 브라우저는 위치를 알려 주지 않습니다.'; st.appendChild(exLink()); return; }
+    btn.disabled = true; st.textContent = '위치를 묻는 중…';
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      lat.value = pos.coords.latitude.toFixed(4); lng.value = pos.coords.longitude.toFixed(4);
+      st.textContent = '가장 가까운 병원 건물을 찾는 중…';
+      form.submit();
+    }, function (err) {
+      btn.disabled = false;
+      st.textContent = err && err.code === 1 ? '위치를 허용하지 않았습니다. 허용하지 않아도 예시는 볼 수 있습니다.' : '위치를 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+      st.appendChild(exLink());
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  });
+  function exLink() { var a = el('a', '', '예시 보기'); a.href = '/here'; a.style.marginLeft = '6px'; return a; }
+  // 뒤로 돌아왔을 때 지난번 위치가 그대로 다시 가지 않게 비운다
+  window.addEventListener('pageshow', function () {
+    var forms = document.querySelectorAll('[data-here]');
+    for (var i = 0; i < forms.length; i++) { forms[i].elements.lat.value = ''; forms[i].elements.lng.value = ''; var b = forms[i].querySelector('button'); if (b) b.disabled = false; }
+  });
+
   // 내 위치에서 가까운 순
   function dist(d) { return d < 1000 ? d + 'm' : (d / 1000).toFixed(1) + 'km'; }
   document.addEventListener('click', function (ev) {

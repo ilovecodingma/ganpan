@@ -34,6 +34,8 @@ export function specialists(row, leafKey) {
 }
 
 const ALT_KINDS = new Set(['한의원', '한방병원', '치과의원', '치과병원']);
+/** 한의원·치과처럼 의과 전문의 자료와 견줄 수 없는 종별인가 */
+export function isAltKind(row) { return ALT_KINDS.has(row[2]); }
 /**
  * 등록 자료로 「이 과 전문의가 있다·없다」를 말할 수 있는가.
  * v: 1 있다 · 0 없다 · 2 판단하지 않음. why: alt 한의원·치과(의과 전문의 자료와 견줄 수 없다), nodoc 등록 의사 수가 0, sign 간판에는 그 과목이 있는데 전문의 수가 0(자료가 어긋난다)
@@ -244,6 +246,12 @@ export function signLabel(leafKey) {
 export function signHasSubject(name, leafKey) {
   const n = norm(name);
   return LEAVES[leafKey].subj.some((k) => SIGN_WORDS[k].some((w) => n.includes(w)));
+}
+
+/** 등록 이름(간판)에 낱말이 든 과목 번호들. 진료과를 정하지 않고 간판을 그릴 때 쓴다 */
+export function signSubjects(name) {
+  const n = norm(name);
+  return SIGN_WORDS.map((words, k) => (words.some((w) => n.includes(w)) ? k : -1)).filter((k) => k >= 0);
 }
 
 /** 지역 별칭 → 시군구. 시도 단위 질문에서 「서면점」「상무점」 같은 지점 낱말을 가르는 데 쓴다 */

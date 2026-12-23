@@ -49,6 +49,16 @@ export const SHARDS = {
   'busan/0': { sido: 'busan', sgg: '부산진구', rows: [row('bbbbbbbbbb01', '라온의원', { subj: { 0: 0 }, emd: '부전동' }), row('bbbbbbbbbb03', '새봄의원', { subj: { 0: 0 }, emd: '부전동' })] },
   'busan/1': { sido: 'busan', sgg: '부산해운대구', rows: [row('bbbbbbbbbb02', '라온의원', { subj: { 0: 1 }, emd: '우동' })] },
 };
+// 예시 자리(37.50498, 127.04916) 앞의 「시험로 10」 한 채(네 곳)와 약 110m 떨어진 「시험로 20」 한 채(한 곳), 그리고 2km 밖의 한 곳
+export const HERE_AT = { lat: 37.50498, lng: 127.04916 };
+export const HERE_ROWS = [
+  row('aaaaaaaaaa01', '가람피부과의원', { subj: { 0: 2 }, addr: '서울특별시 강남구 시험로 10, 5층 501호 (역삼동, 가람빌딩)', x: 127.04916, y: 37.50498 }),
+  row('aaaaaaaaaa02', '다솜의원', { subj: { 0: 0, 1: 0 }, gp: 3, sp: 0, doctors: 3, addr: '서울특별시 강남구 시험로 10, 3층 (역삼동, 가람빌딩)', x: 127.04917, y: 37.50499 }),
+  row('cccccccccc01', '시험내과의원', { subj: {}, sp: 1, doctors: 1, addr: '서울특별시 강남구 시험로 10, 201~203호 (역삼동, 가람빌딩)', x: 127.04916, y: 37.50498 }),
+  row('cccccccccc02', '시험치과의원', { kind: '치과의원', subj: {}, sp: 0, gp: 2, doctors: 2, addr: '서울특별시 강남구 시험로 10, (역삼동)', x: 127.04916, y: 37.50498 }),
+  row('cccccccccc03', '옆건물정형외과의원', { subj: { 2: 1 }, sp: 1, doctors: 1, addr: '서울특별시 강남구 시험로 20, 2층 (역삼동)', x: 127.04916, y: 37.50598 }),
+  row('cccccccccc04', '먼곳의원', { subj: { 0: 0 }, sp: 0, gp: 1, doctors: 1, addr: '서울특별시 강남구 먼길 1, 1층 (개포동)', x: 127.07, y: 37.49 }),
+];
 export async function loadShard(sido, i) { return SHARDS[`${sido}/${i}`] || { sido, sgg: REG_INDEX.sidos[sido][i], rows: [] }; }
 
 export const REGIONS = [
@@ -110,5 +120,11 @@ export async function miniAssets() {
     });
   }
   for (const [k, v] of Object.entries(near)) mem[`/data/near/${k}.json`] = v;
+  // 「지금 서 있는 건물」: 예시 자리 둘레의 지어낸 건물 두 채를 격자 칸에 넣는다(가람피부과의원·다솜의원은 위 질문에서 AI가 부른 곳)
+  const { cellOf } = await import('../src/here.js');
+  for (const r of HERE_ROWS) {
+    const [a, g] = cellOf(r[12], r[11]);
+    (mem[`/data/grid/${a}/${g}.json`] || (mem[`/data/grid/${a}/${g}.json`] = [])).push(r);
+  }
   return { assets: memAssets(mem), index, files, mem };
 }

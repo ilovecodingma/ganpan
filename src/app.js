@@ -8,6 +8,7 @@ import { specialists, judge } from './snapshot.js';
 import { PASTE_MAX, PASTE_BYTES, NAMES_MAX, extractNames, placesOfKeys, pickCandidates, sliceRows, shardKeys, checkNames } from './paste.js';
 import * as R from './render.js';
 import { icsEvent, remindAt } from './ics.js';
+import { cellsNear, buildingsNear, inKorea, HERE_FAR } from './here.js';
 
 const HTML_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
@@ -51,6 +52,7 @@ async function route(request, url, env, origin, ctx) {
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (request.method === 'POST' && path === '/admin/refresh') return adminRefresh(request, env);
   if (request.method === 'POST' && path === '/check') return check(request, new Data(env), url, origin);
+  if (request.method === 'POST' && path === '/here') return here(request, new Data(env), origin);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('GET 만 받습니다', { status: 405, headers: { allow: 'GET, HEAD' } });
   if (path.startsWith('/static/') || path.startsWith('/og/')) return env.ASSETS.fetch(request);
   if (path === '/favicon.ico') return Response.redirect(origin + '/static/favicon.svg', 301);
@@ -65,6 +67,7 @@ async function route(request, url, env, origin, ctx) {
   if (path === '/go') return go(data, url, origin);
   if (path === '/find') return find(data, url, origin);
   if (path === '/check') return check(request, data, url, origin);
+  if (path === '/here') return here(request, data, origin);
   if (path === '/my') return page(origin, '/my', { title: `내 후보 — 담아 둔 병원의 간판 | ${R.SITE}`, desc: '담아 둔 병원의 등록 전문의 수와, 이번 주 AI가 부른 곳이 바뀌었는지 봅니다.', body: R.myBody(), image: '/og/home.png' });
   if (path === '/about') return about(data, origin);
   if (path === '/api/near') return apiNear(data, url);
@@ -87,10 +90,11 @@ async function home(data, origin) {
   const [index, regions] = await Promise.all([data.index(), data.regions()]);
   const d = index.leaves['services-health-dermatology'];
   // 본보기 질문 하나(강남 피부과)에서 「전문의가 등록된 곳 가운데 AI가 부른 곳」을 세어 첫 화면에 적는다. 못 읽으면 그 줄만 뺀다
-  let ex = null;
+  let ex = null; let demo = null;
   try {
     const eq = await data.question(EXAMPLE);
     if (eq) {
+      demo = eq;
       const er = await data.region(eq.region);
       const cv = await coverage(data, eq, er);
       if (er && cv.list.length) ex = { slug: EXAMPLE, text: eq.text, week: eq.week, where: er.name, word: LEAVES[eq.leaf].word, all: cv.list.length, called: cv.called.length, w4: eq.w4 || null };
@@ -100,7 +104,7 @@ async function home(data, origin) {
     title: `${R.SITE} — AI가 추천한 병원, 그 과 전문의가 있나`,
     desc: d ? `${weekLabel(index.week)} AI 6곳이 「피부과 추천」으로 부른 병원 ${num(d.uniq.one)}곳 중 ${num(d.uniq.zero)}곳은 등록 자료에 피부과 전문의가 없습니다. 지역과 진료과를 고르면 병원마다 등록 전문의 수를 간판으로 보여 줍니다.` : 'AI가 추천한 병원에 그 과 전문의가 있는지 심평원 등록 자료로 봅니다.',
     image: '/og/home.png', week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index),
-    body: R.homeBody(index, regions, { ex }),
+    body: R.homeBody(index, regions, { ex, demo }),
     jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: R.SITE, url: origin + '/', inLanguage: 'ko' },
   });
 }
@@ -356,17 +360,60 @@ async function check(request, data, url, origin) {
   const r = checkNames(found.names, rows, keys.sgg, o.leaf, { dups, words: [label] });
   o.searched = true; o.where = `${sidoName} ${label}`.trim(); o.items = r.items; o.hosp = r.hosp; o.more = found.more;
   // 맞은 병원이 이번 주 GenRank.com 측정에서도 불렸는지
-  const ones = r.items.filter((it) => it.st === 'one');
-  const [regions, ...cs] = await Promise.all([data.regions(), ...ones.map((it) => data.clinic(it.id))]);
-  ones.forEach((it, i) => {
+  o.mentions = await mentionsOf(data, index, r.items.filter((it) => it.st === 'one').map((it) => it.id));
+  return send();
+}
+
+/** 병원 id 마다 이번 주 측정에서 불린 질문을 찾는다: {id: {n 질문 수, slug·text 가장 여러 AI가 부른 질문, k 그 질문에서 부른 AI 수, of, week}} */
+async function mentionsOf(data, index, ids) {
+  const out = {};
+  if (!ids.length) return out;
+  const [regions, ...cs] = await Promise.all([data.regions(), ...ids.map((id) => data.clinic(id))]);
+  ids.forEach((id, i) => {
     const c = cs[i];
     if (!c || !c.m || !c.m.length) return;
     const top = c.m.slice().sort((a, b) => b[2].length - a[2].length)[0];
     const [lk, rs] = top[0].split('--');
     const reg = regions.find((x) => x.slug === rs);
-    o.mentions[it.id] = { n: c.m.length, slug: top[0], k: top[2].length, of: MODEL_IDS.length, week: (index.qs[top[0]] || [index.week])[0], text: `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천` };
+    out[id] = { n: c.m.length, slug: top[0], k: top[2].length, of: MODEL_IDS.length, week: (index.qs[top[0]] || [index.week])[0], text: `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천` };
   });
-  return send();
+  return out;
+}
+
+/* ───────── 지금 서 있는 건물 ───────── */
+
+// 위치를 받지 않았을 때 보여 주는 예시 자리(선릉역 사거리). 등록 자료에 있는 공개 주소의 좌표다
+const HERE_EX = { lat: 37.50498, lng: 127.04916, label: '서울 선릉역 사거리' };
+const HERE_LOOKUPS = 12;   // 한 번에 자세히 읽는 「AI가 부른 병원」 수(무료 요금제의 호출 수 한도 안쪽)
+
+/**
+ * 좌표 하나에서 가장 가까운 병원 건물을 세운다. 위치는 POST 본문으로만 받고(주소창·로그에 남지 않게) 저장하지 않는다.
+ * GET 이거나 위치가 없으면 예시 자리를 보여 준다.
+ */
+async function here(request, data, origin) {
+  const post = request.method === 'POST';
+  let state = 'ex'; let lat = HERE_EX.lat; let lng = HERE_EX.lng;
+  if (post) {
+    const f = new URLSearchParams((await request.text()).slice(0, 200));
+    const a = Number(f.get('lat')); const g = Number(f.get('lng'));
+    if (!f.get('lat') || !f.get('lng') || !Number.isFinite(a) || !Number.isFinite(g)) state = 'nopos';
+    else if (!inKorea(a, g)) state = 'out';
+    else { state = 'mine'; lat = a; lng = g; }
+  }
+  const [index, regIndex, called] = await Promise.all([data.index(), data.regIndex(), data.calledIds()]);
+  const cells = await Promise.all(cellsNear(lat, lng, HERE_FAR).map(([a, g]) => data.gridCell(a, g)));
+  const list = buildingsNear(cells.flat(), lat, lng);
+  // AI가 부른 곳만, 가까운 건물의 높은 층부터 자세히 읽는다
+  const want = [];
+  for (const b of list) for (const f of b.floors) if (called.has(f.row[0]) && want.length < HERE_LOOKUPS) want.push(f.row[0]);
+  const mentions = await mentionsOf(data, index, want);
+  const o = { state, list, called, mentions, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: HERE_EX.label };
+  return page(origin, '/here', {
+    title: `지금 서 있는 건물의 병원 간판 | ${R.SITE}`,
+    desc: '병원 건물 앞에서 위치만 허용하면 그 건물에 등록된 병·의원을 층마다 세워, 간판의 작은 글씨와 등록 전문의 수, 이번 주 AI가 부른 곳인지를 보여 줍니다.',
+    image: '/og/home.png', week: index.week, regMonth: regIndex.month, notes: data.notes, noindex: post, body: R.hereBody(o),
+    jsonld: crumbs(origin, [['첫 화면', '/'], ['지금 서 있는 건물', '/here']]),
+  }, 200, post ? { 'cache-control': 'no-store' } : {});
 }
 
 async function about(data, origin) {
@@ -457,7 +504,7 @@ async function sitemapPart(data, origin, name) {
   const u = (p, d) => `<url><loc>${origin}${p}</loc><lastmod>${d}</lastmod></url>`;
   const parts = [];
   if (name === 'main') {
-    parts.push(u('/', day), u('/about', day), u('/find', day), u('/check', day));
+    parts.push(u('/', day), u('/about', day), u('/find', day), u('/check', day), u('/here', day));
     for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
     for (const r of await data.regions()) parts.push(u(`/r/${r.slug}`, day));
     for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));
