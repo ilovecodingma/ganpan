@@ -1,0 +1,298 @@
+// 주소마다 쪽을 만들어 보내는 곳. 모든 쪽을 서버에서 HTML 로 그린다.
+// 사용자 요청은 GenRank.com API 를 부르지 않는다(저장해 둔 것만 읽는다).
+import { Data, meters } from './data.js';
+import { weekLabel, monthLabel, num } from './html.js';
+import { LEAVES, SIDO_NAME, sggLabel, SUBJECTS } from './subjects.js';
+import { norm } from './match.js';
+import { specialists } from './snapshot.js';
+import * as R from './render.js';
+
+const HTML_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'public, max-age=300',
+  'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+};
+
+export async function handleFetch(request, env, ctx) {
+  const url = new URL(request.url);
+  const origin = (env.SITE_ORIGIN || url.origin).replace(/\/$/, '');
+  try {
+    return await route(request, url, env, origin, ctx);
+  } catch (e) {
+    // 오류 화면에는 번호만 보이고, 원인은 서버 로그에만 남긴다(키·응답 본문은 로그에 싣지 않는다)
+    const id = crypto.randomUUID().slice(0, 8);
+    console.error('page-error', id, url.pathname, e && e.name, scrub(e && e.message, env));
+    return page(origin, url.pathname, { title: `자료를 읽지 못했습니다 | ${R.SITE}`, desc: '잠시 뒤 다시 열어 주세요.', body: R.errorBody(500, { id }), noindex: true }, 500);
+  }
+}
+
+/** 로그에 남길 글에서 비밀값을 지우고 길이를 줄인다 */
+export function scrub(message, env) {
+  let out = String(message || '');
+  for (const secret of [env.GENRANK_API_KEY, env.ADMIN_TOKEN]) if (secret) out = out.split(secret).join('[비밀값]');
+  return out.slice(0, 200);
+}
+
+function page(origin, path, o, status = 200) {
+  return new Response(R.page({ origin, path, ...o }), { status, headers: { ...HTML_HEADERS, ...(status === 200 ? {} : { 'cache-control': 'no-store' }) } });
+}
+function json(body, status = 200, cache = 'no-store') {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache, 'x-content-type-options': 'nosniff' } });
+}
+function notFound(origin, path, what) {
+  return page(origin, path, { title: `이 주소에는 간판이 없습니다 | ${R.SITE}`, desc: '주소가 바뀌었거나 이번 주 측정에 없는 지역·진료과입니다.', body: R.errorBody(404, { what }), noindex: true }, 404);
+}
+
+async function route(request, url, env, origin, ctx) {
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (request.method === 'POST' && path === '/admin/refresh') return adminRefresh(request, env);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('GET 만 받습니다', { status: 405, headers: { allow: 'GET, HEAD' } });
+  if (path.startsWith('/static/') || path.startsWith('/og/')) return env.ASSETS.fetch(request);
+  if (path === '/favicon.ico') return Response.redirect(origin + '/static/favicon.svg', 301);
+  if (path.startsWith('/data/')) return new Response('없음', { status: 404 });
+  if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+
+  const data = new Data(env);
+  if (path === '/sitemap.xml') return sitemap(data, origin);
+  if (path === '/') return home(data, origin);
+  if (path === '/go') return go(data, url, origin);
+  if (path === '/find') return find(data, url, origin);
+  if (path === '/my') return page(origin, '/my', { title: `내 후보 — 담아 둔 병원의 간판 | ${R.SITE}`, desc: '담아 둔 병원의 등록 전문의 수와, 이번 주 AI가 부른 곳이 바뀌었는지 봅니다.', body: R.myBody(), image: '/og/home.png' });
+  if (path === '/about') return about(data, origin);
+  if (path === '/api/near') return apiNear(data, url);
+  if (path === '/api/h') return apiClinics(data, url);
+  if (path === '/api/status') return json(await status(data), 200, 'public, max-age=60');
+  let m;
+  if ((m = /^\/c\/([a-z0-9-]+)$/.exec(path))) return category(data, m[1], origin);
+  if ((m = /^\/r\/([a-z0-9-]+)$/.exec(path))) return region(data, m[1], origin);
+  if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)$/.exec(path))) return question(data, m[1], url, origin);
+  if ((m = /^\/h\/([0-9a-f]{12})$/.exec(path))) return clinic(data, m[1], url, origin);
+  return notFound(origin, path);
+}
+
+/* ───────── 쪽 ───────── */
+
+async function home(data, origin) {
+  const [index, regions] = await Promise.all([data.index(), data.regions()]);
+  const d = index.leaves['services-health-dermatology'];
+  return page(origin, '/', {
+    title: `${R.SITE} — AI가 추천한 병원, 그 과 전문의가 있나`,
+    desc: d ? `${weekLabel(index.week)} AI 6곳이 「피부과 추천」으로 부른 병원 ${num(d.uniq.one)}곳 중 ${num(d.uniq.zero)}곳은 피부과 전문의가 없습니다. 지역과 진료과를 고르면 병원마다 등록 전문의 수를 간판으로 보여 줍니다.` : 'AI가 추천한 병원에 그 과 전문의가 있는지 심평원 등록 자료로 봅니다.',
+    image: '/og/home.png', week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index),
+    body: R.homeBody(index, regions, {}),
+    jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: R.SITE, url: origin + '/', inLanguage: 'ko' },
+  });
+}
+
+/** 묶음 쪽에 섞여 있는 측정 주. 새 주를 받는 동안에는 받은 질문과 아직 못 받은 질문이 섞인다 */
+export function mixOf(index, pred = () => true) {
+  let n = 0; let old = 0;
+  for (const [slug, v] of Object.entries(index.qs)) { if (!pred(slug)) continue; n++; if (v[0] < index.week) old++; }
+  return old ? { n, old, week: index.week } : null;
+}
+
+async function go(data, url, origin) {
+  const region = String(url.searchParams.get('region') || '');
+  const leaf = String(url.searchParams.get('leaf') || '');
+  const index = await data.index();
+  if (index.qs[`${leaf}--${region}`]) return Response.redirect(`${origin}/q/${leaf}--${region}`, 302);
+  if (await data.region(region)) return Response.redirect(`${origin}/r/${region}`, 302);   // 그 지역에 없는 진료과: 지역 쪽에서 있는 과를 보여 준다
+  return notFound(origin, '/go', '고른 지역을 찾지 못했습니다.');
+}
+
+async function category(data, leafKey, origin) {
+  const index = await data.index();
+  if (!LEAVES[leafKey] || !index.leaves[leafKey]) return notFound(origin, `/c/${leafKey}`, '이 진료과는 다루지 않습니다.');
+  const leaf = LEAVES[leafKey]; const a = index.leaves[leafKey];
+  return page(origin, `/c/${leafKey}`, {
+    title: `${leaf.label} 추천 — AI가 부른 병원 ${num(a.uniq.one)}곳 중 ${num(a.uniq.zero)}곳은 ${leaf.word} 전문의 없음 | ${R.SITE}`,
+    desc: `${weekLabel(index.week)} AI 6곳이 지역 ${a.q}곳의 「${leaf.label} 추천」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 지역별로 간판과 전문의 수를 봅니다.`,
+    image: `/og/c/${leafKey}.png`, week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index, (q) => q.startsWith(leafKey + '--')),
+    body: R.categoryBody(leafKey, index, await data.regions()),
+    jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${leafKey}`]]),
+  });
+}
+
+async function region(data, slug, origin) {
+  const [index, regions] = await Promise.all([data.index(), data.regions()]);
+  const reg = regions.find((r) => r.slug === slug);
+  if (!reg) return notFound(origin, `/r/${slug}`, '이 지역은 이번 주 측정에 없습니다.');
+  return page(origin, `/r/${slug}`, {
+    title: reg.leaves.length ? `${reg.name} 병원 추천 — 진료과 ${reg.leaves.length}개, AI가 부른 곳의 전문의 수 | ${R.SITE}` : `${reg.name} 병원 추천 — 지역별로 보는 AI 추천 병원의 전문의 수 | ${R.SITE}`,
+    desc: reg.leaves.length ? `${weekLabel(index.week)} AI가 ${reg.name}에서 추천한 병원을 ${reg.leaves.map((k) => LEAVES[k].label).slice(0, 5).join('·')} 등 진료과별로 나눠 등록 전문의 수와 함께 봅니다.` : `${weekLabel(index.week)} AI가 ${reg.name}의 구·시별로 추천한 병원을 등록 전문의 수와 함께 봅니다.`,
+    image: `/og/r/${slug}.png`, week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index, (q) => q.endsWith('--' + slug)),
+    body: R.regionBody(reg, index, regions),
+    jsonld: crumbs(origin, [['첫 화면', '/'], [reg.name, `/r/${slug}`]]),
+  });
+}
+
+async function question(data, slug, url, origin) {
+  const q = await data.question(slug);
+  if (!q || !LEAVES[q.leaf]) return notFound(origin, `/q/${slug}`);
+  const [index, reg] = await Promise.all([data.index(), data.region(q.region)]);
+  const leaf = LEAVES[q.leaf];
+  const f = ['has', 'zero'].includes(url.searchParams.get('f')) ? url.searchParams.get('f') : 'all';
+  // 이 지역에서 그 과 전문의가 있는 곳(등록 자료): 시군구 질문이면 그 시군구, 시도 질문이면 시도 전체
+  let list = await data.near(q.leaf, q.sido);
+  if (reg && reg.level !== 'sido') {
+    const sggs = new Set((await data.sggsOf(reg)).map((x) => x.sgg));
+    list = list.filter((r) => sggs.has(r[2]));
+  }
+  list.sort((a, b) => b[5] - a[5] || a[1].localeCompare(b[1], 'ko'));
+  const nearby = R.nearbySection(list.slice(0, 6), q.leaf, {
+    sido: q.sido, regMonth: index.regMonth,
+    title: `${reg ? reg.name : ''}에서 ${leaf.word} 전문의가 있는 곳`,
+    note: `등록 자료에 ${leaf.word} 전문의가 있는 ${num(list.length)}곳 중 전문의가 많은 순 여섯 곳. AI가 불렀는지와는 상관없습니다.`,
+  });
+  const t = q.tally; const head = R.regionTitle(q, reg);
+  return page(origin, `/q/${slug}`, {
+    title: `${head} 추천 — AI가 부른 ${t.one}곳 중 ${t.zero}곳은 ${leaf.word} 전문의 없음 | ${R.SITE}`,
+    desc: `${weekLabel(q.week)} AI ${q.models.length}곳이 「${q.text}」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 하나로 맞은 ${t.one}곳 중 ${t.has}곳에 ${leaf.word} 전문의가 있습니다. 전화로 물을 말과 가까운 전문의 의원도 함께.`,
+    image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: f !== 'all',
+    body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, stale: q.week < index.week, latest: index.week }),
+    jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${q.leaf}`], [`${head} 추천`, `/q/${slug}`]]),
+  });
+}
+
+async function clinic(data, id, url, origin) {
+  const c = await data.clinic(id);
+  if (!c) return notFound(origin, `/h/${id}`, '이 병원은 이번 주 AI 답에 없거나 등록 자료에서 맞추지 못했습니다.');
+  const [index, regions] = await Promise.all([data.index(), data.regions()]);
+  const row = c.row;
+  const from = String(url.searchParams.get('from') || '');
+  const fromOk = c.m.some((m) => m[0] === from);
+  const top = c.m.slice().sort((a, b) => b[2].length - a[2].length)[0];
+  const declared = Object.keys(row[10]).map(Number);
+  const leafKey = fromOk ? from.split('--')[0] : top ? top[0].split('--')[0]
+    : Object.keys(LEAVES).find((k) => LEAVES[k].subj.some((s) => declared.includes(s))) || 'services-health-dermatology';
+  const leaf = LEAVES[leafKey];
+  const qText = {}; const qWeek = {};
+  for (const m of c.m) {
+    const [lk, rs] = m[0].split('--');
+    const reg = regions.find((r) => r.slug === rs);
+    qText[m[0]] = `${reg ? reg.name : rs} ${LEAVES[lk] ? LEAVES[lk].label : lk} 추천`;
+    qWeek[m[0]] = (index.qs[m[0]] || [index.week])[0];
+  }
+  const sp = specialists(row, leafKey) || 0;
+  // 전문의가 없는 곳이면 이 병원에서 가까운 전문의 의원을 등록 좌표로 찾아 둔다
+  let nearby = '';
+  if (c.sido && row[11] && row[12]) {
+    const list = (await data.near(leafKey, c.sido)).filter((r) => r[0] !== row[0]).map((r) => { const x = [...r]; x.d = meters(row[12], row[11], r[7], r[6]); return x; })
+      .sort((a, b) => a.d - b.d).slice(0, 5);
+    nearby = R.nearbySection(list, leafKey, { sido: c.sido, regMonth: index.regMonth, title: `이 병원에서 가까운 ${leaf.word} 전문의가 있는 곳`, note: '등록 좌표로 잰 직선 거리 순 다섯 곳.' });
+  }
+  const where = [SIDO_NAME[c.sido] || '', sggLabel(c.sido || '', row[15] || ''), row[3]].filter(Boolean).join(' ');
+  return page(origin, `/h/${id}`, {
+    title: `${row[1]}(${where}) — ${leaf.word} 전문의 ${sp}명, AI가 부른 질문 ${c.m.length}개 | ${R.SITE}`,
+    desc: `${row[1]}의 심평원 등록 자료(${monthLabel(index.regMonth)}): ${leaf.word} 전문의 ${sp}명, 의사 ${row[7]}명, ${row[6] ? row[6].slice(0, 4) + '년 개설' : '개설일 미상'}. ${weekLabel(index.week)} AI가 이 병원을 부른 질문 ${c.m.length}개.`,
+    image: top ? `/og/q/${top[0]}.png` : `/og/c/${leafKey}.png`, week: index.week, regMonth: index.regMonth, notes: data.notes,
+    body: R.clinicBody(c, { leaf: leafKey, from: fromOk ? from : '', fromLabel: fromOk ? qText[from] : '', regMonth: index.regMonth, week: index.week, qText, qWeek, nearby }),
+    jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${leafKey}`], [row[1], `/h/${id}`]]),
+  });
+}
+
+async function find(data, url, origin) {
+  const regIndex = await data.regIndex();
+  const sgg = String(url.searchParams.get('sgg') || '');
+  const leafKey = LEAVES[url.searchParams.get('leaf')] ? url.searchParams.get('leaf') : 'services-health-dermatology';
+  const qRaw = String(url.searchParams.get('q') || '').slice(0, 30).trim();
+  const o = { regIndex, sgg, leaf: leafKey, q: qRaw, searched: false, rows: [], more: false, where: '' };
+  const m = /^([a-z]+)\.(\d+)$/.exec(sgg);
+  if (m && regIndex.sidos[m[1]] && regIndex.sidos[m[1]][Number(m[2])] !== undefined) {
+    const shard = await data.regShard(m[1], Number(m[2]));
+    o.searched = true;
+    o.where = `${SIDO_NAME[m[1]]} ${sggLabel(m[1], shard.sgg)}`;
+    const key = norm(qRaw);
+    let rows = shard.rows.filter((r) => (key ? norm(r[1]).includes(key) : (specialists(r, leafKey) || 0) > 0));
+    rows.sort((a, b) => (specialists(b, leafKey) || 0) - (specialists(a, leafKey) || 0) || a[1].localeCompare(b[1], 'ko'));
+    o.more = rows.length > 30;
+    o.rows = rows.slice(0, 30).map((r) => [...r, shard.sgg]);
+  }
+  return page(origin, '/find', {
+    title: o.searched ? `${o.where} ${qRaw ? `「${qRaw}」` : LEAVES[leafKey].label} — 등록 자료로 본 전문의 수 | ${R.SITE}` : `병원 이름으로 찾기 — 등록 전문의 수 | ${R.SITE}`,
+    desc: 'AI가 부르지 않은 병원도 시군구와 이름으로 찾아, 그 과 전문의가 몇 명 등록돼 있는지 간판으로 봅니다.',
+    image: '/og/home.png', regMonth: regIndex.month, noindex: o.searched, body: R.findBody(o),
+  });
+}
+
+async function about(data, origin) {
+  const index = await data.index();
+  const st = await status(data);
+  const line = `스냅샷 ${weekLabel(index.week)} · 만든 때 ${String(index.built).slice(0, 16).replace('T', ' ')} UTC · 갱신 상태: ${st.refresh}`;
+  return page(origin, '/about', {
+    title: `자료와 방법 — AI 답과 심평원 등록 자료를 맞대는 법 | ${R.SITE}`,
+    desc: 'GenRank.com 이 모은 AI 답의 병원 이름을 건강보험심사평가원 등록 자료와 맞추는 규칙, 간판 표기 조문, 갱신 주기를 적었습니다.',
+    image: '/og/home.png', week: index.week, regMonth: index.regMonth, notes: data.notes, body: R.aboutBody(index, line),
+  });
+}
+
+/* ───────── API ───────── */
+
+async function apiNear(data, url) {
+  const leafKey = url.searchParams.get('leaf'); const sido = url.searchParams.get('sido');
+  const lat = Number(url.searchParams.get('lat')); const lng = Number(url.searchParams.get('lng'));
+  if (!LEAVES[leafKey] || !SIDO_NAME[sido]) return json({ error: '진료과나 지역 값이 맞지 않습니다.' }, 400);
+  if (!(lat > 32 && lat < 39.5 && lng > 124 && lng < 132.5)) return json({ error: '위치가 우리나라 범위 밖입니다.' }, 400);
+  const list = (await data.near(leafKey, sido)).map((r) => ({ id: r[0], name: r[1], addr: r[3], tel: r[4], sp: r[5], d: meters(lat, lng, r[7], r[6]) }))
+    .sort((a, b) => a.d - b.d).slice(0, 8);
+  return json({ word: LEAVES[leafKey].word, items: list });
+}
+
+async function apiClinics(data, url) {
+  const ids = String(url.searchParams.get('ids') || '').split(',').filter((s) => /^[0-9a-f]{12}$/.test(s)).slice(0, 30);
+  const index = await data.index();
+  const items = [];
+  for (const id of ids) {
+    const c = await data.clinic(id);
+    if (!c) { items.push({ id, gone: true }); continue; }
+    const subj = Object.entries(c.row[10]).map(([k, v]) => `${SUBJECTS[Number(k)]} 전문의 ${v}명`);
+    items.push({
+      id, name: c.row[1], addr: c.row[4], tel: c.row[5], subj,
+      mentions: c.m.map((m) => ({ slug: m[0], ai: m[2].length, week: (index.qs[m[0]] || [index.week])[0] })),
+    });
+  }
+  return json({ week: index.week, items });
+}
+
+async function status(data) {
+  const index = await data.index();
+  const out = { week: index.week, built: index.built, regMonth: index.regMonth, questions: Object.keys(index.qs).length, clinics: index.clinics, refresh: '정적 스냅샷만 사용 중' };
+  const st = data.store();
+  if (st) {
+    try {
+      const s = await st.status();
+      const state = s.state || {};
+      const words = { current: '최신 주까지 받음', fetched: `받는 중(남은 질문 ${state.left ?? 0}개)`, 'no-budget': `하루 한도를 남기려고 쉬는 중(남은 질문 ${state.left ?? 0}개)`, 'no-key': '서버에 API 키가 없음', waiting: '다시 시도할 때를 기다리는 중', error: `지난 시도 실패(${state.error || ''})` };
+      out.refresh = words[state.state] || '아직 돌지 않음';
+      out.latestWeek = s.latestWeek || null; out.refreshed = s.fresh; out.checkedAt = s.runsCheckedAt ? new Date(s.runsCheckedAt).toISOString() : null;
+    } catch {
+      out.refresh = '갱신 저장소에 닿지 못함';
+    }
+  }
+  return out;
+}
+
+async function adminRefresh(request, env) {
+  const auth = request.headers.get('authorization') || '';
+  if (!env.ADMIN_TOKEN || auth !== 'Bearer ' + env.ADMIN_TOKEN) return json({ error: '권한 없음' }, 401);
+  if (!env.STORE) return json({ error: '저장소 없음' }, 503);
+  return json(await env.STORE.get(env.STORE.idFromName('main')).tick(true));
+}
+
+async function sitemap(data, origin) {
+  const [index, regions, ids] = await Promise.all([data.index(), data.regions(), data.small('snap/ids.json')]);
+  const day = index.week;
+  const u = (p, d) => `<url><loc>${origin}${p}</loc><lastmod>${d}</lastmod></url>`;
+  const parts = [u('/', day), u('/about', day), u('/find', day)];
+  for (const k of Object.keys(index.leaves)) parts.push(u(`/c/${k}`, day));
+  for (const r of regions) parts.push(u(`/r/${r.slug}`, day));
+  for (const [slug, v] of Object.entries(index.qs)) parts.push(u(`/q/${slug}`, v[0] || day));
+  for (const id of ids || []) parts.push(u(`/h/${id}`, day));
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${parts.join('\n')}\n</urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
+function crumbs(origin, items) {
+  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: origin + p })) };
+}

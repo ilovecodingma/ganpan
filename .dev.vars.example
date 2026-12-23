@@ -1,0 +1,5 @@
+# 이 파일을 .dev.vars 로 복사해 값을 채운다. .dev.vars 는 저장소에 올리지 않는다(.gitignore).
+# GenRank.com 에서 받은 API 키. 서버에서만 쓰고 화면·로그에 내지 않는다.
+GENRANK_API_KEY=grk_여기에_키
+# /admin/refresh 를 부를 때 쓰는 임의의 긴 문자열(비워 두면 그 주소는 닫힌다)
+ADMIN_TOKEN=

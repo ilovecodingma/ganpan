@@ -1,0 +1,14 @@
+{
+  // 간판의 작은 글씨 — Worker 한 개. 정적 스냅샷은 public/, 주간 갱신분은 SQLite Durable Object.
+  "name": "ganpan",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "WeekStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WeekStore"] }],
+  // 한 시간에 한 번 깨어나 새 주 측정이 끝났는지 보고, 끝났으면 저장해 둔 질문을 다시 읽는다
+  "triggers": { "crons": ["23 * * * *"] },
+  "vars": { "SITE_ORIGIN": "" },
+  "observability": { "enabled": true }
+  // 비밀값(저장소에 두지 않는다): wrangler secret put GENRANK_API_KEY / ADMIN_TOKEN
+}

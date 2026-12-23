@@ -1,0 +1,123 @@
+// 저장해 둔 자료 읽기. 정적 스냅샷(public/data)이 바탕이고, 주간 갱신분(Durable Object)이 있으면 그것을 앞세운다.
+// 사용자 요청은 GenRank.com API 를 부르지 않는다.
+import { LEAVES, resolveRegion } from './subjects.js';
+
+const memo = new Map();   // 작은 정적 파일만 기억(인덱스·지역 목록)
+const MEMO_MS = 5 * 60 * 1000;
+
+export class Data {
+  /** @param {{ASSETS: {fetch: Function}, STORE?: any}} env */
+  constructor(env) {
+    this.env = env;
+    this.notes = [];        // 화면에 알릴 일(갱신분을 못 읽음 등)
+    this._overlay = undefined;
+  }
+
+  async asset(path) {
+    const res = await this.env.ASSETS.fetch(new Request('https://assets.local/data/' + path));
+    if (!res.ok) return null;
+    return res.json();
+  }
+  async small(path) {
+    const hit = memo.get(path);
+    if (hit && Date.now() - hit.t < MEMO_MS) return hit.v;
+    const v = await this.asset(path);
+    if (v) memo.set(path, { t: Date.now(), v });
+    return v;
+  }
+  store() {
+    const ns = this.env.STORE;
+    return ns ? ns.get(ns.idFromName('main')) : null;
+  }
+  /** 갱신분 요약: {week, index, fresh: {slug: week}} 또는 null. 느리거나 실패하면 정적 스냅샷으로 간다. */
+  async overlay() {
+    if (this._overlay !== undefined) return this._overlay;
+    const st = this.store();
+    if (!st) return (this._overlay = null);
+    const hit = memo.get('#overlay');
+    if (hit && Date.now() - hit.t < 60 * 1000) return (this._overlay = hit.v);
+    try {
+      const v = await withTimeout(st.overlay(), 1500);
+      memo.set('#overlay', { t: Date.now(), v });
+      this._overlay = v;
+    } catch (e) {
+      this.notes.push(e && e.message === 'timeout' ? 'slow-store' : 'store-error');
+      this._overlay = null;
+    }
+    return this._overlay;
+  }
+  async index() {
+    const base = await this.small('snap/index.json');
+    const ov = await this.overlay();
+    return ov && ov.index ? ov.index : base;
+  }
+  async regions() { return (await this.small('snap/regions.json')) || []; }
+  async regIndex() { return this.small('reg/index.json'); }
+  async region(slug) {
+    return (await this.regions()).find((r) => r.slug === slug) || null;
+  }
+  async question(slug) {
+    if (!/^[a-z0-9-]+--[a-z0-9-]+$/.test(slug)) return null;
+    const ov = await this.overlay();
+    if (ov && ov.fresh && ov.fresh[slug]) {
+      try {
+        const q = await withTimeout(this.store().question(slug), 1500);
+        if (q) return q;
+      } catch (e) {
+        this.notes.push(e && e.message === 'timeout' ? 'slow-store' : 'store-error');
+      }
+    }
+    return this.asset('snap/q/' + slug + '.json');
+  }
+  async clinic(id) {
+    if (!/^[0-9a-f]{12}$/.test(id)) return null;
+    const shard = await this.asset('snap/h/' + id.slice(0, 2) + '.json');
+    let c = shard && shard[id] ? shard[id] : null;
+    const ov = await this.overlay();
+    if (ov && ov.fresh && Object.keys(ov.fresh).length) {
+      try {
+        const extra = await withTimeout(this.store().clinic(id), 1500);
+        if (extra) {
+          const keep = (c ? c.m : []).filter((m) => !ov.fresh[m[0]]);
+          c = { row: extra.row || (c && c.row), sido: extra.sido || (c && c.sido), m: [...keep, ...extra.m] };
+          if (!c.row) c = null;
+        } else if (c) {
+          c = { ...c, m: c.m.filter((m) => !ov.fresh[m[0]]) };
+        }
+      } catch (e) {
+        this.notes.push(e && e.message === 'timeout' ? 'slow-store' : 'store-error');
+      }
+    }
+    return c;
+  }
+  /** 그 진료과 전문의가 있는 기관(등록 자료) — 시도 단위 조각 */
+  async near(leafKey, sido) {
+    const out = new Map();
+    for (const k of LEAVES[leafKey].subj) {
+      const rows = (await this.asset(`near/${k}/${sido}.json`)) || [];
+      for (const r of rows) {
+        const o = out.get(r[0]);
+        if (o) o[5] += r[5]; else out.set(r[0], [...r]);
+      }
+    }
+    return [...out.values()];
+  }
+  async sggsOf(region) {
+    const idx = await this.regIndex();
+    return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
+  }
+  async regShard(sido, i) { return this.asset(`reg/${sido}/${i}.json`); }
+}
+
+export function withTimeout(p, ms) {
+  let t;
+  const timer = new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); });
+  return Promise.race([Promise.resolve(p), timer]).finally(() => clearTimeout(t));
+}
+
+/** 두 좌표 사이 거리(m) */
+export function meters(lat1, lng1, lat2, lng2) {
+  const R = 6371000; const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)));
+}
