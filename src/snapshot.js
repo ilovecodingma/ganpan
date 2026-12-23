@@ -291,7 +291,8 @@ export function pairsAndMentions(q, modelIds) {
     if (it.st !== 'one') continue;
     const row = q.hosp[it.id];
     pairs.push([it.id, judge(row, q.leaf).v]);
-    mentions.push({ id: it.id, row, m: [q.slug, it.n, it.m.map((i) => modelIds.indexOf(q.models[i]))] });
+    // m: [질문, 부른 이름, 이번 주에 부른 AI, 지난 4주에 불린 수, 4주 동안 물은 수] — 뒤의 둘은 4주 칸이 있는 응답에만 붙는다
+    mentions.push({ id: it.id, row, m: [q.slug, it.n, it.m.map((i) => modelIds.indexOf(q.models[i])), ...(q.w4 && typeof it.w === 'number' ? [it.w, q.w4.asked] : [])] });
   }
   return { pairs, mentions };
 }

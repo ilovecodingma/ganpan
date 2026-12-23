@@ -83,6 +83,33 @@ test('질문 쪽: 지난 4주 동안 그 병원이 불린 수와, 4주 동안 �
   assert.match(home.text, /같은 질문에 지난 4주 동안 24번 답하면서 부른 병원 이름은 <b>6개<\/b>, 이번 주에 부른 이름은 <b class="hl">5개<\/b>이고 답의 절반 이상에 나온 이름은 1개입니다\. <a href="\/q\/services-health-dermatology--seoul-gangnam#again-h">/);
 });
 
+test('질문 쪽: 다음 측정 뒤에 다시 보라는 달력 일정(.ics)을 내려 주고, 병원 쪽은 질문마다 지난 4주에 불린 수를 적는다', async () => {
+  const r = await get(`/q/${D}--seoul-gangnam`);
+  const sec = (/<section class="again"[\s\S]*?<\/section>/.exec(r.text) || [])[0] || '';
+  // 측정 주 12월 20일(일) → 다음 측정 주 12월 27일(일) → 그 이튿날 월요일
+  assert.ok(sec.includes(`<a class="btn" href="/q/${D}--seoul-gangnam.ics" rel="nofollow">달력에 넣기: 12월 28일(월)</a>`));
+  assert.match(sec, /이번 답은 12월 20일\(일\) 오후에 측정됐습니다\. 다음 측정이 이 쪽에 반영된 뒤인 12월 28일\(월\) 낮 12시에 다시 보라는 일정 파일\(\.ics\)을 받습니다\. 기기 달력에만 들어가고 이 사이트에는 남지 않습니다\./);
+  const c = await get(`/q/${D}--seoul-gangnam.ics`);
+  assert.equal(c.res.status, 200); assert.match(c.res.headers.get('content-type'), /^text\/calendar; charset=utf-8/);
+  assert.equal(c.res.headers.get('content-disposition'), `attachment; filename="ganpan-${D}--seoul-gangnam.ics"`);
+  assert.equal(c.res.headers.get('x-robots-tag'), 'noindex');
+  const flat = c.text.replace(/\r\n /g, '');       // 접힌 줄을 편다
+  assert.match(flat, /\r\nDTSTART:20261228T030000Z\r\nDTEND:20261228T031500Z\r\nSUMMARY:강남 피부과 — AI가 부른 병원 다시 보기\r\n/);
+  assert.ok(flat.includes(`\r\nUID:${D}--seoul-gangnam.2026-12-20@ganpan\r\n`));
+  assert.ok(flat.includes(`\r\nURL:https://ganpan.example/q/${D}--seoul-gangnam\r\n`));
+  assert.ok(flat.includes('AI에게 「강남 피부과 추천해 줘」라고 물은 답의 새 측정이 나왔습니다.') && flat.includes('AI 답 출처: GenRank.com'));
+  assert.ok(!c.text.includes(KEY));
+  // 없는 질문의 일정은 없다
+  assert.equal((await get(`/q/${D}--nowhere.ics`)).res.status, 404);
+  // 걸러 본 쪽에는 「다시 보기」 안내가 없으니 단추도 없다. 4주 칸이 없는 질문도 일정은 받을 수 있다
+  assert.ok(!(await get(`/q/${D}--seoul-gangnam?f=zero`)).text.includes('.ics'));
+  assert.match((await get(`/q/${D}--busan.ics`)).text, /DTSTART:20261228T030000Z/);
+  // 병원 쪽: 이 병원을 부른 질문 줄에 「지난 4주 24번 중 몇 번」
+  const h1 = await get('/h/aaaaaaaaaa01'); const h2 = await get('/h/aaaaaaaaaa02');
+  assert.match(h1.text, /AI 1곳\(ChatGPT\), 지난 4주 24번 중 <b>6번<\/b>/);
+  assert.match(h2.text, /AI 1곳\(네이버 AI탭\), 지난 4주 24번 중 <b>1번<\/b>/);
+});
+
 test('지난번 본 뒤 달라진 곳: 질문 쪽과 첫 화면에 화면 스크립트가 쓸 자리와 값이 있다(걸러 본 쪽에는 없다)', async () => {
   const p = `/q/${D}--seoul-gangnam`;
   const all = await get(p); const zero = await get(p + '?f=zero');

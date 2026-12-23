@@ -7,6 +7,7 @@ import { norm } from './match.js';
 import { specialists, judge } from './snapshot.js';
 import { PASTE_MAX, PASTE_BYTES, NAMES_MAX, extractNames, placesOfKeys, pickCandidates, sliceRows, shardKeys, checkNames } from './paste.js';
 import * as R from './render.js';
+import { icsEvent, remindAt } from './ics.js';
 
 const HTML_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
@@ -72,6 +73,7 @@ async function route(request, url, env, origin, ctx) {
   let m;
   if ((m = /^\/c\/([a-z0-9-]+)$/.exec(path))) return category(data, m[1], origin);
   if ((m = /^\/r\/([a-z0-9-]+)$/.exec(path))) return region(data, m[1], origin);
+  if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)\.ics$/.exec(path))) return questionIcs(data, m[1], origin);
   if ((m = /^\/q\/([a-z0-9-]+--[a-z0-9-]+)$/.exec(path))) return question(data, m[1], url, origin);
   if ((m = /^\/h\/([0-9a-f]{12})$/.exec(path))) return clinic(data, m[1], url, origin);
   return notFound(origin, path);
@@ -194,6 +196,25 @@ async function question(data, slug, url, origin) {
     body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, cover, stale: q.week < index.week, latest: index.week }),
     jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${q.leaf}`], [`${head} 추천`, `/q/${slug}`]]),
   });
+}
+
+/** 「다음 측정 뒤에 이 질문을 다시 보기」 달력 일정 한 건(.ics). 받는 사람의 기기 달력에만 들어간다 */
+async function questionIcs(data, slug, origin) {
+  const q = await data.question(slug);
+  const at = q && LEAVES[q.leaf] ? remindAt(q.week) : null;
+  if (!at) return notFound(origin, `/q/${slug}.ics`);
+  const reg = await data.region(q.region);
+  const head = R.regionTitle(q, reg);
+  const body = icsEvent({
+    uid: `${slug}.${q.week}@ganpan`, start: at, minutes: 15,
+    summary: `${head} — AI가 부른 병원 다시 보기`,
+    description: `AI에게 「${q.text}」라고 물은 답의 새 측정이 나왔습니다. 지난번에 본 뒤 새로 불린 곳과 빠진 곳이 맨 위에 적힙니다.\n${origin}/q/${slug}\n(${R.SITE}, AI 답 출처: GenRank.com)`,
+    url: `${origin}/q/${slug}`,
+  });
+  return new Response(body, { headers: {
+    'content-type': 'text/calendar; charset=utf-8', 'content-disposition': `attachment; filename="ganpan-${slug}.ics"`,
+    'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff',
+  } });
 }
 
 async function clinic(data, id, url, origin) {

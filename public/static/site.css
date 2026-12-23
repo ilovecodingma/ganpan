@@ -141,6 +141,8 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 .again p{margin:6px 0;font-size:15px}
 .again .again__f{font-size:16px;font-weight:700;line-height:1.55}
 .again .meta{font-size:13.5px}
+.again__cal{display:flex;margin:10px 0 4px}
+.again__cal .btn{flex:0 1 auto;background:var(--lit)}
 .my__i{border-bottom:3px solid var(--frame);padding:14px 0}
 .since p{margin:2px 0}
 .since b{font-weight:800}

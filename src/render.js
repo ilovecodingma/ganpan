@@ -2,13 +2,14 @@
 import { html, raw, num, pct, weekLabel, monthLabel } from './html.js';
 import { LEAVES, MODELS, MODEL_IDS, modelName, SIDO_NAME, SUBJECTS, sggLabel, bySido } from './subjects.js';
 import { specialists, signHasSubject, judge } from './snapshot.js';
+import { remindAt } from './ics.js';
 
 export const SITE = '간판의 작은 글씨';
 export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '9';
+const ASSET_V = '10';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -287,7 +288,7 @@ ${row[14] && row[14].length ? html`<dt>전문병원 지정</dt><dd>${row[14].joi
 <section aria-labelledby="ai-h"><h2 class="h2" id="ai-h">AI가 이 병원을 부른 질문</h2>
 ${byQ.length ? html`<ul class="qlist">${byQ.map((m) => {
     const lf = LEAVES[m[0].split('--')[0]];
-    return html`<li><a href="/q/${m[0]}#h-${row[0]}">${ctx.qText[m[0]] || m[0]}</a> — AI ${m[2].length}곳(${m[2].map((i) => MODELS[MODEL_IDS[i]] || '').join(' · ')})${m[1] !== row[1] ? html`, 부른 이름 「${m[1]}」` : ''}
+    return html`<li><a href="/q/${m[0]}#h-${row[0]}">${ctx.qText[m[0]] || m[0]}</a> — AI ${m[2].length}곳(${m[2].map((i) => MODELS[MODEL_IDS[i]] || '').join(' · ')})${m[4] ? html`, 지난 4주 ${m[4]}번 중 <b>${m[3]}번</b>` : ''}${m[1] !== row[1] ? html`, 부른 이름 「${m[1]}」` : ''}
  <a class="src" href="${grQuestion(m[0])}" rel="noopener">GenRank.com에서 보기</a> <span class="wk">${weekLabel(ctx.qWeek[m[0]] || ctx.week)}</span>${lf ? '' : ''}</li>`;
   })}</ul>` : html`<div class="empty"><p class="empty__t">이번 주에는 AI가 이 병원을 부르지 않았습니다.</p><p><a href="/c/${leafKey}">${leaf.label} 지역 목록 보기</a></p></div>`}
 </section>
@@ -300,6 +301,20 @@ ${howToRead(leafKey)}`;
 /** 목록 줄 옆의 출처 링크: 그 줄의 숫자가 나온 GenRank.com 쪽(질문·진료과)으로 간다 */
 export function srcLink(href, what) {
   return html`<a class="rows__src" href="${href}" rel="noopener" aria-label="GenRank.com에서 ${what} 원문 보기">GenRank.com</a>`;
+}
+
+/** 「12월 28일(월)」: 한국 시간으로 본 날짜와 요일 */
+export function dayLabel(d) {
+  const k = new Date(d.getTime() + 9 * 3600000);
+  return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일(${'일월화수목금토'[k.getUTCDay()]})`;
+}
+
+/** 측정 시각(ISO)을 「12월 20일(일) 새벽」처럼. 읽을 수 없으면 빈 글 */
+export function whenLabel(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const h = new Date(d.getTime() + 9 * 3600000).getUTCHours();
+  return `${dayLabel(d)} ${h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '저녁'}`;
 }
 
 /** 측정 주(YYYY-MM-DD)의 다음 주 */
@@ -319,11 +334,14 @@ export function w4Line(w, models) {
 export function again(q) {
   const nx = nextWeek(q.week);
   const w = q.w4;
+  const at = remindAt(q.week);
   return html`<section class="again" aria-labelledby="again-h"><h2 class="h2" id="again-h">${w ? '이 답은 매주 바뀝니다' : '다음 주에 다시 볼 것'}</h2>
 ${w ? html`<p class="again__f">${w4Line(w, q.models.length)}</p>
 <p class="meta">4주 측정: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(w.from)}</span>부터 <span class="wk">${weekLabel(w.to)}</span>까지</p>` : ''}
 <p>AI의 답은 매주 다시 측정됩니다. ${nx ? html`이 쪽은 <b class="nb">${weekLabel(nx)}</b> 측정이 끝나면 새 답으로 바뀌고, 이번에 부른 병원이 빠지거나 새 병원이 들어옵니다.` : ''}</p>
-<p>다음에 이 쪽을 다시 열면 지난번에 본 뒤 새로 불린 곳과 빠진 곳을 맨 위에 적습니다(이 기기에만 적어 둡니다). 마음에 둔 병원은 「담기」로 모아 두세요. <a href="/my">내 후보</a>에서 AI가 부르는 질문이 달라진 병원을 표시합니다.</p></section>`;
+<p>다음에 이 쪽을 다시 열면 지난번에 본 뒤 새로 불린 곳과 빠진 곳을 맨 위에 적습니다(이 기기에만 적어 둡니다). 마음에 둔 병원은 「담기」로 모아 두세요. <a href="/my">내 후보</a>에서 AI가 부르는 질문이 달라진 병원을 표시합니다.</p>
+${at ? html`<p class="again__cal"><a class="btn" href="/q/${q.slug}.ics" rel="nofollow">달력에 넣기: ${dayLabel(at)}</a></p>
+<p class="fine">${q.measured ? html`이번 답은 ${whenLabel(q.measured)}에 측정됐습니다. ` : ''}다음 측정이 이 쪽에 반영된 뒤인 ${dayLabel(at)} 낮 12시에 다시 보라는 일정 파일(.ics)을 받습니다. 기기 달력에만 들어가고 이 사이트에는 남지 않습니다.</p>` : ''}</section>`;
 }
 
 export function barLine(zero, one) {
