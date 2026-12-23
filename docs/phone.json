@@ -55,7 +55,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 501.640625
+  "firstFloorTop": 605.640625
  },
  "question-zero@360": {
   "viewport": 360,
@@ -92,7 +92,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 501.640625
+  "firstFloorTop": 605.640625
  },
  "category@360": {
   "viewport": 360,
@@ -400,7 +400,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 457.5625
+  "firstFloorTop": 561.5625
  },
  "question-zero@390": {
   "viewport": 390,
@@ -437,7 +437,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 457.5625
+  "firstFloorTop": 561.5625
  },
  "category@390": {
   "viewport": 390,
@@ -745,7 +745,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 412.75
+  "firstFloorTop": 516.75
  },
  "question-zero@412": {
   "viewport": 412,
@@ -782,7 +782,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 412.75
+  "firstFloorTop": 516.75
  },
  "category@412": {
   "viewport": 412,

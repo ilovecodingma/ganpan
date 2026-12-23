@@ -8,7 +8,7 @@ export const GR = 'https://www.genrank.com/ko-kr';
 export const HIRA_DATA = 'https://www.data.go.kr/data/15051059/fileData.do';
 export const LAW = 'https://www.law.go.kr/법령/의료법시행규칙';
 export const FIX = 'https://github.com/ilovecodingma/ganpan/issues';
-const ASSET_V = '7';
+const ASSET_V = '8';
 
 export const grQuestion = (slug) => `${GR}/q/${slug}`;
 export const grCategory = (leaf) => `${GR}/c/${leaf}`;
@@ -198,6 +198,7 @@ export function questionBody(q, ctx) {
 <nav class="crumb" aria-label="위치"><a href="/">첫 화면</a> › <a href="/c/${q.leaf}">${leaf.label}</a> › <a href="/r/${q.region}">${ctx.region ? ctx.region.name : q.region}</a></nav>
 <h1 class="h1">${head} 추천, <span class="nb">간판 다시 읽기</span></h1>
 <p class="lead">${lead}</p>
+${ctx.cover && ctx.cover.all ? html`<p class="cover">${ctx.cover.where}에 ${leaf.word} 전문의가 등록된 곳은 <b>${num(ctx.cover.all)}곳</b>, 이 질문에 AI가 부른 곳은 그중 <b>${num(ctx.cover.called)}곳</b>입니다.${ctx.cover.out ? ` AI가 부른 전문의 등록 기관 ${ctx.cover.out}곳은 등록 주소가 이 지역 밖이라 세지 않았습니다.` : ''}${ctx.cover.all > ctx.cover.called ? html` <a href="#near">부르지 않은 ${num(ctx.cover.all - ctx.cover.called)}곳 보기</a>` : ''}</p>` : ''}
 ${t.unsure ? html`<p class="fine">한의원·치과이거나 등록 의사 수가 0명인 곳처럼 등록 자료만으로 말할 수 없는 ${t.unsure}곳은 있다·없다를 판단하지 않았습니다.</p>` : ''}
 <p class="meta">AI 답: <a href="${grQuestion(q.slug)}" rel="noopener">GenRank.com 「${q.text}」</a> <span class="wk">${weekLabel(q.week)}</span> · AI ${q.models.length}곳의 답 ${q.answers}편 · 등록 자료 ${monthLabel(ctx.regMonth)}</p>
 ${ctx.stale ? html`<p class="notice" role="status">이 질문은 ${weekLabel(q.week)} 측정분입니다. 새 주(${weekLabel(ctx.latest)}) 자료는 받는 중입니다.</p>` : ''}
@@ -232,11 +233,12 @@ export function nearbySection(list, leafKey, o) {
   const rows = list.map((r) => html`<li class="near__i"><span class="near__nm">${r[1]}</span> <span class="near__sp">${leaf.word} 전문의 ${r[5]}명</span>
 <span class="near__ad">${r[3]}${r.d !== undefined ? html` · <b>${r.d < 1000 ? r.d + 'm' : (r.d / 1000).toFixed(1) + 'km'}</b>` : ''}</span>
 ${telHref(r[4]) ? html`<a class="btn btn--sm" href="${telHref(r[4])}">전화</a>` : ''}<a class="btn btn--sm" href="https://map.naver.com/p/search/${encodeURIComponent(r[1])}" rel="noopener nofollow">지도</a></li>`);
-  return html`<section class="near" id="near" aria-labelledby="near-h" data-leaf="${leafKey}" data-sido="${o.sido}" data-word="${leaf.word}">
+  return html`<section class="near" id="near" aria-labelledby="near-h" data-leaf="${leafKey}" data-sido="${o.sido}" data-word="${leaf.word}"${o.called && o.called.length ? html` data-called="${o.called.join(',')}"` : ''}>
 <h2 class="h2" id="near-h">${o.title}</h2>
-<p class="fine">${o.note} 등록 자료 ${monthLabel(o.regMonth)}.</p>
+<p class="fine">${o.note ? o.note + ' ' : ''}등록 자료 ${monthLabel(o.regMonth)}.</p>
 <p><button class="btn btn--geo" type="button" data-geo>내 위치에서 가까운 순으로 보기</button> <span class="geo__st" role="status" aria-live="polite"></span></p>
-<ol class="near__l">${rows.length ? rows : html`<li class="near__none">이 지역 등록 자료에는 ${leaf.word} 전문의가 있는 곳이 없습니다. <a href="/find">다른 시군구에서 찾기</a></li>`}</ol>
+<ol class="near__l">${rows.length ? rows : html`<li class="near__none">${o.none || html`이 지역 등록 자료에는 ${leaf.word} 전문의가 있는 곳이 없습니다. <a href="/find">다른 시군구에서 찾기</a>`}</li>`}</ol>
+${o.more ? html`<p class="fine"><a href="${o.more}">이 지역의 ${leaf.word} 전문의 등록 기관 더 보기</a></p>` : ''}
 </section>`;
 }
 
@@ -334,6 +336,8 @@ ${d ? html`<section class="fact" aria-labelledby="fact-h">
 <p class="meta">지역 ${d.q}곳의 답 ${num(d.answers)}편, 등록 자료와 하나로 맞은 병원만 셈 · <a href="${grCategory('services-health-dermatology')}" rel="noopener">GenRank.com 피부과</a> <span class="wk">${weekLabel(index.week)}</span> · 등록 자료 ${monthLabel(index.regMonth)}</p>
 <ul class="models">${byModel.map(([n, p]) => html`<li><span class="models__n">${n}</span>${barLine(p, 100)}<b>${p}%</b></li>`)}</ul>
 <p class="fine">AI별로, 부른 병원 가운데 등록 자료에 피부과 전문의가 없는 곳의 비율. 병원의 좋고 나쁨이 아니라 답에 오른 곳의 등록 사실입니다.</p>
+${ctx.ex ? html`<p class="fact__ex">AI가 부르지 않은 쪽도 셉니다. ${ctx.ex.where}에 ${ctx.ex.word} 전문의가 등록된 곳은 <b>${num(ctx.ex.all)}곳</b>인데, 「${ctx.ex.text}」에 AI가 부른 곳은 그중 <b class="hl">${num(ctx.ex.called)}곳</b>입니다. <a href="/q/${ctx.ex.slug}#near">부르지 않은 곳 보기</a></p>
+<p class="meta">AI 답: <a href="${grQuestion(ctx.ex.slug)}" rel="noopener">GenRank.com 「${ctx.ex.text}」</a> <span class="wk">${weekLabel(ctx.ex.week)}</span></p>` : ''}
 </section>` : ''}
 <section aria-labelledby="leaf-h"><h2 class="h2" id="leaf-h">진료과 열한 가지</h2>
 <ul class="rows">${Object.entries(LEAVES).filter(([k]) => index.leaves[k]).map(([k, v]) => {

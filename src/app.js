@@ -82,11 +82,21 @@ async function route(request, url, env, origin, ctx) {
 async function home(data, origin) {
   const [index, regions] = await Promise.all([data.index(), data.regions()]);
   const d = index.leaves['services-health-dermatology'];
+  // 본보기 질문 하나(강남 피부과)에서 「전문의가 등록된 곳 가운데 AI가 부른 곳」을 세어 첫 화면에 적는다. 못 읽으면 그 줄만 뺀다
+  let ex = null;
+  try {
+    const eq = await data.question(EXAMPLE);
+    if (eq) {
+      const er = await data.region(eq.region);
+      const cv = await coverage(data, eq, er);
+      if (er && cv.list.length) ex = { slug: EXAMPLE, text: eq.text, week: eq.week, where: er.name, word: LEAVES[eq.leaf].word, all: cv.list.length, called: cv.called.length };
+    }
+  } catch { ex = null; }
   return page(origin, '/', {
     title: `${R.SITE} — AI가 추천한 병원, 그 과 전문의가 있나`,
     desc: d ? `${weekLabel(index.week)} AI 6곳이 「피부과 추천」으로 부른 병원 ${num(d.uniq.one)}곳 중 ${num(d.uniq.zero)}곳은 등록 자료에 피부과 전문의가 없습니다. 지역과 진료과를 고르면 병원마다 등록 전문의 수를 간판으로 보여 줍니다.` : 'AI가 추천한 병원에 그 과 전문의가 있는지 심평원 등록 자료로 봅니다.',
     image: '/og/home.png', week: index.week, regMonth: index.regMonth, notes: data.notes, mix: mixOf(index),
-    body: R.homeBody(index, regions, {}),
+    body: R.homeBody(index, regions, { ex }),
     jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: R.SITE, url: origin + '/', inLanguage: 'ko' },
   });
 }
@@ -133,30 +143,55 @@ async function region(data, slug, origin) {
   });
 }
 
+/**
+ * 그 지역에 그 과 전문의가 등록된 곳(등록 자료)을 이 질문의 답에서 AI가 부른 곳과 부르지 않은 곳으로 가른다.
+ * 시군구 질문이면 그 시군구, 시도 질문이면 시도 전체. AI 답이 덮지 못한 쪽을 보여 주려는 것이다
+ */
+async function coverage(data, q, reg) {
+  let list = await data.near(q.leaf, q.sido);
+  let parts = null;
+  if (reg && reg.level !== 'sido') {
+    parts = await data.sggsOf(reg);
+    const sggs = new Set(parts.map((x) => x.sgg));
+    list = list.filter((r) => sggs.has(r[2]));
+  }
+  list.sort((a, b) => b[5] - a[5] || a[1].localeCompare(b[1], 'ko'));
+  const calledIds = new Set(q.items.filter((it) => it.st === 'one').map((it) => it.id));
+  return { list, parts, called: list.filter((r) => calledIds.has(r[0])), rest: list.filter((r) => !calledIds.has(r[0])) };
+}
+
 async function question(data, slug, url, origin) {
   const q = await data.question(slug);
   if (!q || !LEAVES[q.leaf]) return notFound(origin, `/q/${slug}`);
   const [index, reg] = await Promise.all([data.index(), data.region(q.region)]);
   const leaf = LEAVES[q.leaf];
   const f = ['has', 'zero'].includes(url.searchParams.get('f')) ? url.searchParams.get('f') : 'all';
-  // 이 지역에서 그 과 전문의가 있는 곳(등록 자료): 시군구 질문이면 그 시군구, 시도 질문이면 시도 전체
-  let list = await data.near(q.leaf, q.sido);
-  if (reg && reg.level !== 'sido') {
-    const sggs = new Set((await data.sggsOf(reg)).map((x) => x.sgg));
-    list = list.filter((r) => sggs.has(r[2]));
-  }
-  list.sort((a, b) => b[5] - a[5] || a[1].localeCompare(b[1], 'ko'));
-  const nearby = R.nearbySection(list.slice(0, 6), q.leaf, {
-    sido: q.sido, regMonth: index.regMonth,
-    title: `${reg ? reg.name : ''}에서 ${leaf.word} 전문의가 있는 곳`,
-    note: `등록 자료에 ${leaf.word} 전문의가 있는 ${num(list.length)}곳 중 전문의가 많은 순 여섯 곳. AI가 불렀는지와는 상관없습니다.`,
+  const { list, parts, called, rest } = await coverage(data, q, reg);
+  const where = reg ? reg.name : '';
+  // 탈모·난임은 전문의 과목(피부과·성형외과, 산부인과)이 그 진료를 하는 곳 전체를 뜻하지 않으므로 「몇 곳 중 몇 곳」을 말하지 않는다
+  const proxy = !!leaf.fert || leaf.subj.length > 1;
+  // AI가 부른 전문의 등록 기관 가운데 등록 주소가 이 지역 밖인 곳(신촌처럼 두 구에 걸친 동네). 이 지역의 수에는 넣지 않고 그렇다고 적는다
+  const outHas = q.items.filter((it) => it.st === 'one' && it.out && judge(q.hosp[it.id], q.leaf).v === 1).length;
+  const cover = proxy || !list.length ? null : { all: list.length, called: called.length, where, out: outHas };
+  const one = parts && parts.length === 1 ? parts[0] : null;
+  const shownN = Math.min(6, rest.length);
+  const nearby = R.nearbySection(rest.slice(0, 6), q.leaf, {
+    sido: q.sido, regMonth: index.regMonth, called: called.map((r) => r[0]),
+    title: cover ? `${where}에 ${leaf.word} 전문의가 등록된 ${num(list.length)}곳 중 AI가 부른 곳은 ${num(called.length)}곳` : `${where}에서 ${leaf.word} 전문의가 있는 곳`,
+    note: !list.length ? '' : !rest.length
+      ? `이 지역에 ${leaf.word} 전문의가 등록된 ${num(list.length)}곳을 이 질문에서 AI가 모두 불렀습니다. 위의 층에서 「전문의 등록」으로 걸러 볼 수 있습니다.`
+      : proxy
+        ? `등록 자료에 ${leaf.word} 전문의가 있는 ${num(list.length)}곳 가운데 이 질문에 AI가 부르지 않은 곳을 전문의가 많은 순으로 ${shownN}곳 적었습니다. ${leaf.fert ? '난임 시술을 하는 곳인지는' : '탈모·모발이식 진료를 하는 곳인지는'} 전화로 확인하세요.`
+        : `이 질문의 답에서 AI ${q.models.length}곳이 부르지 않은 ${num(rest.length)}곳 가운데 등록 전문의가 많은 순 ${shownN}곳입니다. 추천이 아니라 등록 사실입니다.${outHas ? ` AI가 부른 전문의 등록 기관 가운데 등록 주소가 이 지역 밖인 ${outHas}곳은 이 수에 넣지 않았습니다.` : ''}`,
+    none: list.length ? `AI가 부르지 않은 ${leaf.word} 전문의 등록 기관이 이 지역에는 없습니다.` : '',
+    more: one && rest.length > 6 ? `/find?sgg=${one.sido}.${one.i}&leaf=${q.leaf}` : '',
   });
   const t = q.tally; const head = R.regionTitle(q, reg);
   return page(origin, `/q/${slug}`, {
     title: `${head} 추천 — AI가 부른 ${t.one}곳 중 ${t.zero}곳은 ${leaf.word} 전문의 등록 없음 | ${R.SITE}`,
-    desc: `${weekLabel(q.week)} AI ${q.models.length}곳이 「${q.text}」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 하나로 맞은 ${t.one}곳 중 ${t.has}곳에 ${leaf.word} 전문의가 있습니다. 전화로 물을 말과 가까운 전문의 의원도 함께.`,
+    desc: `${weekLabel(q.week)} AI ${q.models.length}곳이 「${q.text}」에 답한 병원을 심평원 등록 자료와 맞대 봤습니다. 하나로 맞은 ${t.one}곳 중 ${t.has}곳에 ${leaf.word} 전문의가 있습니다.${cover ? ` ${where}에 ${leaf.word} 전문의가 등록된 ${num(list.length)}곳 중 AI가 부른 곳은 ${num(called.length)}곳.` : ''} 전화로 물을 말도 함께.`,
     image: `/og/q/${slug}.png`, week: q.week, regMonth: index.regMonth, notes: data.notes, noindex: f !== 'all',
-    body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, stale: q.week < index.week, latest: index.week }),
+    body: R.questionBody(q, { region: reg, filter: f, regMonth: index.regMonth, nearby, cover, stale: q.week < index.week, latest: index.week }),
     jsonld: crumbs(origin, [['첫 화면', '/'], [leaf.label, `/c/${q.leaf}`], [`${head} 추천`, `/q/${slug}`]]),
   });
 }

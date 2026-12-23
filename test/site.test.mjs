@@ -30,6 +30,10 @@ test('첫 화면은 서버가 그린 HTML 에 한 줄 설명·고르기·이번 
   assert.match(text, /<h1[^>]*>AI가 추천한 병원/);
   assert.match(text, /<form class="pick" action="\/go"/);
   assert.ok(text.includes(`https://www.genrank.com/ko-kr/c/${D}`)); assert.match(text, /class="wk">2026년 12월 20일 주/);
+  // 본보기 질문 하나에서 「전문의가 등록된 곳 가운데 AI가 부른 곳」을 세어 적고, 그 질문의 GenRank.com 쪽으로 잇는다
+  const ex = (/<p class="fact__ex">([\s\S]*?)<\/p>\s*<p class="meta">([\s\S]*?)<\/p>/.exec(text) || []);
+  assert.match(ex[1] || '', /강남구에 피부과 전문의가 등록된 곳은 <b>3곳<\/b>인데[\s\S]*그중 <b class="hl">1곳<\/b>/);
+  assert.ok((ex[2] || '').includes(`https://www.genrank.com/ko-kr/q/${D}--seoul-gangnam`)); assert.match(ex[2] || '', /class="wk">2026년 12월 20일 주/);
 });
 
 test('고르기 폼은 그 질문 쪽으로 보낸다', async () => {
@@ -55,6 +59,21 @@ test('질문 쪽: 층마다 등록 사실과 GenRank.com 링크·측정 주, 걸
   assert.match(all.text, /대한피부과학회/);                         // 병원이 아닌 이름
   assert.match(zero.text, /<meta name="robots" content="noindex">/); assert.doesNotMatch(all.text, /name="robots"/);
   assert.match(all.text, /href="tel:020000000"/); assert.match(all.text, /data-copy="안녕하세요/); assert.match(all.text, /data-save="aaaaaaaaaa02"/);
+});
+
+test('질문 쪽: 이 지역에 전문의가 등록된 곳 가운데 AI가 부른 곳을 세고, 부르지 않은 곳을 보여 준다', async () => {
+  const r = await get(`/q/${D}--seoul-gangnam`);
+  // 강남구 조각에 피부과 전문의가 있는 곳은 셋(가람피부과의원 2명, 한빛대학교병원 9명, 더나인피부과의원 1명), AI가 부른 곳은 가람피부과의원 하나
+  const cover = (/<p class="cover">([\s\S]*?)<\/p>/.exec(r.text) || [])[1] || '';
+  assert.match(cover, /강남구에 피부과 전문의가 등록된 곳은 <b>3곳<\/b>, 이 질문에 AI가 부른 곳은 그중 <b>1곳<\/b>/);
+  assert.match(cover, /<a href="#near">부르지 않은 2곳 보기<\/a>/);
+  const sec = (/<section class="near"[\s\S]*?<\/section>/.exec(r.text) || [])[0] || '';
+  assert.match(sec, /id="near-h">강남구에 피부과 전문의가 등록된 3곳 중 AI가 부른 곳은 1곳</);
+  assert.match(sec, /data-called="aaaaaaaaaa01"/);
+  const names = [...sec.matchAll(/class="near__nm">([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(names, ['한빛대학교병원', '더나인(The Nine)피부과의원']);   // AI가 부른 가람피부과의원은 빠지고, 전문의가 많은 순
+  assert.match(sec, /추천이 아니라 등록 사실입니다/);
+  assert.match(meta(r.text, 'description'), /강남구에 피부과 전문의가 등록된 3곳 중 AI가 부른 곳은 1곳/);
 });
 
 test('AI가 아무 병원도 부르지 않은 질문은 빈 결과 화면으로 답한다', async () => {

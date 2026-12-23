@@ -58,6 +58,7 @@
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('[data-geo]'); if (!btn) return;
     var sec = btn.closest('.near'); var st = sec.querySelector('.geo__st'); var list = sec.querySelector('.near__l');
+    var called = (sec.dataset.called || '').split(',');
     if (!navigator.geolocation) { st.textContent = '이 브라우저는 위치를 알려 주지 않습니다. 아래는 전문의가 많은 순입니다.'; return; }
     btn.disabled = true; st.textContent = '위치를 묻는 중…';
     navigator.geolocation.getCurrentPosition(function (pos) {
@@ -72,13 +73,14 @@
           var li = el('li', 'near__i');
           li.appendChild(el('span', 'near__nm', it.name)); li.appendChild(document.createTextNode(' '));
           li.appendChild(el('span', 'near__sp', d.word + ' 전문의 ' + it.sp + '명'));
+          if (called.indexOf(it.id) >= 0) { li.appendChild(document.createTextNode(' ')); li.appendChild(el('span', 'near__ai', 'AI가 부른 곳')); }
           var ad = el('span', 'near__ad', it.addr + ' · '); ad.appendChild(el('b', '', dist(it.d))); li.appendChild(ad);
           var tel = String(it.tel || '').replace(/[^0-9]/g, '');
           if (tel.length >= 8 && (tel[0] === '0' || tel[0] === '1')) { var a = el('a', 'btn btn--sm', '전화'); a.href = 'tel:' + tel; li.appendChild(a); }
           var m = el('a', 'btn btn--sm', '지도'); m.href = 'https://map.naver.com/p/search/' + encodeURIComponent(it.name); m.rel = 'noopener nofollow'; li.appendChild(m);
           list.appendChild(li);
         });
-        st.textContent = '내 위치에서 가까운 순 ' + d.items.length + '곳. 위치는 저장하지 않습니다.';
+        st.textContent = '내 위치에서 가까운 순 ' + d.items.length + '곳(AI가 부른 곳 포함). 위치는 저장하지 않습니다.';
       }, function () {
         btn.disabled = false; st.textContent = '목록을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요. 아래는 전문의가 많은 순입니다.';
       });

@@ -126,6 +126,28 @@ test('실제 스냅샷 — 가까운 전문의 의원: 위치에 따라 순서�
   assert.ok(a.items.every((x) => x.sp > 0));
 });
 
+test('실제 스냅샷 — 전문의 등록 기관 가운데 AI가 부른 곳: 적은 수가 목록과 맞고, 탈모·난임에서는 말하지 않는다', { skip }, async () => {
+  const a = await get('/q/services-health-dermatology--seoul-gangnam');
+  const m = /<p class="cover">강남구에 피부과 전문의가 등록된 곳은 <b>([\d,]+)곳<\/b>, 이 질문에 AI가 부른 곳은 그중 <b>([\d,]+)곳<\/b>/.exec(a.text);
+  assert.ok(m, '질문 쪽 위에 몇 곳 중 몇 곳인지 적는다');
+  const all = Number(m[1].replace(/,/g, '')); const called = Number(m[2].replace(/,/g, ''));
+  assert.ok(called > 0 && all > called);
+  const sec = /<section class="near"[\s\S]*?<\/section>/.exec(a.text)[0];
+  const ids = (/data-called="([^"]*)"/.exec(sec) || ['', ''])[1].split(',').filter(Boolean);
+  assert.equal(ids.length, called);                                   // 적은 수 = 표시해 둔 id 수
+  assert.equal((sec.match(/class="near__i"/g) || []).length, 6);      // 부르지 않은 곳 여섯
+  // AI가 부른 곳은 모두 이 질문의 층에 있다
+  for (const id of ids) assert.ok(a.text.includes(`data-save="${id}"`), id);
+  // 탈모·난임은 전문의 과목이 그 진료를 하는 곳 전체를 뜻하지 않으므로 「몇 곳 중 몇 곳」을 말하지 않는다
+  for (const p of ['/q/services-health-hair-transplant--seoul-gangnam', '/q/services-health-fertility--seoul-gangnam']) {
+    const r = await get(p);
+    assert.equal(r.res.status, 200, p); assert.doesNotMatch(r.text, /class="cover"/, p); assert.match(r.text, /전화로 확인하세요/, p);
+  }
+  // 전문의 등록 기관을 AI가 모두 부른 지역에서는 그렇게 적고, 빈 목록 대신 안내를 보여 준다
+  const g = await get('/q/services-health-dermatology--gg-gimpo');
+  assert.match(g.text, /AI가 모두 불렀습니다/); assert.doesNotMatch(g.text, /부르지 않은 [\d,]+곳 보기/);
+});
+
 test('실제 스냅샷 — robots.txt 는 막는 것이 없고 sitemap 에 모든 쪽이 들어 있다', { skip }, async () => {
   const robots = (await get('/robots.txt')).text;
   assert.doesNotMatch(robots, /Disallow/); assert.match(robots, /Sitemap: https:\/\/ganpan\.example\/sitemap\.xml/);

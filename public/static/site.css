@@ -25,6 +25,10 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 40px}
 .lead{font-size:18px;line-height:1.5;margin:0 0 8px}
 .hl{color:var(--hl)}
 .meta{font-size:13.5px;color:var(--sub);margin:4px 0 12px}
+.cover{font-size:16px;line-height:1.5;font-weight:700;margin:0 0 8px}
+.fact__ex{font-size:17px;line-height:1.5;font-weight:700;margin:18px 0 4px}
+.fact__ex a{white-space:nowrap}
+.cover a{font-weight:700;white-space:nowrap}
 .fine{font-size:13px;color:var(--sub);margin:6px 0}
 .wk{display:inline-block;white-space:nowrap;font-size:12px;font-weight:700;background:rgba(0,0,0,.09);padding:0 6px;border-radius:2px}
 .src{white-space:nowrap}
@@ -77,6 +81,7 @@ main .notice{margin:12px 0}
 .near__i{padding:10px 2px;border-bottom:1px solid rgba(0,0,0,.25);font-size:14.5px}
 .near__nm{font-weight:800;font-size:16.5px}
 .near__sp{white-space:nowrap;font-weight:700;color:var(--sign)}
+.near__ai{white-space:nowrap;font-size:12px;font-weight:700;border:1px solid var(--frame);border-radius:2px;padding:1px 5px}
 .near__ad{display:block;color:var(--sub);font-size:13.5px;margin:2px 0 6px}
 .near__none{padding:12px 2px}
 .geo__st{font-size:13.5px;color:var(--sub)}
