@@ -16,6 +16,7 @@ export class WeekStore extends DurableObject {
   async overlay() { return this.store.meta('overlay'); }
   async question(slug) { return this.store.question(slug); }
   async clinic(id) { return this.store.clinic(id); }
+  async calledAmong(ids) { return this.store.calledAmong(ids); }
   async status() {
     const s = this.store;
     return { state: s.meta('state'), latestWeek: s.meta('latestWeek'), runsCheckedAt: s.meta('runsCheckedAt'), quota: s.meta('quota'), lastError: s.meta('lastError'), startedAt: s.meta('startedAt'), fresh: Object.keys(s.fresh()).length };

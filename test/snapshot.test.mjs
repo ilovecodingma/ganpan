@@ -130,3 +130,12 @@ test('지난 4주 칸(cells_4w): 패널 AI의 답만 세고, 한 기관의 여�
   const q0 = await buildQuestion(result('services-health-dermatology--seoul-gangnam', 'r-gangnam', '2026-12-20', { 0: ['가람피부과의원'] }), gangnam, 'seoul', REG_INDEX, loadShard, places.seoul, new Set());
   assert.equal(q0.w4, undefined); assert.equal(q0.items[0].w, undefined);
 });
+
+test('부른 병원 표: 병원마다 그 병원을 부른 질문을 번호로 적고, 질문 이름은 한 번만 적는다', async () => {
+  const { calledTable } = await import('../src/snapshot.js');
+  const clinics = new Map([
+    ['bbbbbbbbbbbb', { m: [['q-b', '나', [0]], ['q-a', '나', [1]]] }],
+    ['aaaaaaaaaaaa', { m: [['q-a', '가', [0]], ['q-a', '가의원', [2]]] }],
+  ]);
+  assert.deepEqual(calledTable(clinics), { slugs: ['q-a', 'q-b'], m: { aaaaaaaaaaaa: [0], bbbbbbbbbbbb: [1, 0] } });
+});

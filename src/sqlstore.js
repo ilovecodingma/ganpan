@@ -53,6 +53,16 @@ export class SqlStore {
   pairsOf(slug) {
     return this.sql.exec('SELECT id, has FROM pair WHERE slug = ?', slug).toArray().map((r) => [r.id, r.has]);
   }
+  /** 갱신분에서 이 병원들을 부른 질문: {id: [slug, …]}. 건물 한 채의 층들을 한 번에 묻는다(/here) */
+  calledAmong(ids) {
+    const out = {};
+    const list = [...new Set(ids)].filter((id) => /^[0-9a-f]{12}$/.test(id)).slice(0, 200);
+    for (let i = 0; i < list.length; i += 40) {
+      const part = list.slice(i, i + 40);
+      for (const r of this.sql.exec(`SELECT id, slug FROM hm WHERE id IN (${part.map(() => '?').join(',')})`, ...part).toArray()) (out[r.id] || (out[r.id] = [])).push(r.slug);
+    }
+    return out;
+  }
   clinic(id) {
     const m = this.sql.exec('SELECT m FROM hm WHERE id = ?', id).toArray().map((r) => JSON.parse(r.m));
     const row = this.sql.exec('SELECT sido, row FROM hrow WHERE id = ?', id).toArray();

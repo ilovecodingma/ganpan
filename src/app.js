@@ -400,14 +400,16 @@ async function here(request, data, origin) {
     else if (!inKorea(a, g)) state = 'out';
     else { state = 'mine'; lat = a; lng = g; }
   }
-  const [index, regIndex, called] = await Promise.all([data.index(), data.regIndex(), data.calledIds()]);
+  const [index, regIndex, sum] = await Promise.all([data.index(), data.regIndex(), data.gridSummary()]);
   const cells = await Promise.all(cellsNear(lat, lng, HERE_FAR).map(([a, g]) => data.gridCell(a, g)));
   const list = buildingsNear(cells.flat(), lat, lng);
-  // AI가 부른 곳만, 가까운 건물의 높은 층부터 자세히 읽는다
+  // 이 건물들의 층 가운데 지금 자료(스냅샷 + 주간 갱신분)에서 AI가 부른 곳. 가까운 건물의 높은 층부터 HERE_LOOKUPS 곳은 부른 질문까지 읽는다
+  const called = await data.calledIn(list.flatMap((b) => b.floors.map((f) => f.row[0])));
   const want = [];
   for (const b of list) for (const f of b.floors) if (called.has(f.row[0]) && want.length < HERE_LOOKUPS) want.push(f.row[0]);
   const mentions = await mentionsOf(data, index, want);
-  const o = { state, list, called, mentions, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: HERE_EX.label };
+  for (const id of want) if (!mentions[id]) called.delete(id);   // 자세히 읽은 결과가 기준: 불린 질문이 없으면 부른 곳이 아니다
+  const o = { state, list, called, mentions, sum, week: index.week, regMonth: regIndex.month, qCount: Object.keys(index.qs).length, exLabel: HERE_EX.label };
   return page(origin, '/here', {
     title: `지금 서 있는 건물의 병원 간판 | ${R.SITE}`,
     desc: '병원 건물 앞에서 위치만 허용하면 그 건물에 등록된 병·의원을 층마다 세워, 간판의 작은 글씨와 등록 전문의 수, 이번 주 AI가 부른 곳인지를 보여 줍니다.',

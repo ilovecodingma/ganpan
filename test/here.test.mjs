@@ -1,7 +1,7 @@
 // 「지금 서 있는 건물」: 주소에서 건물과 층을 읽고, 좌표에서 가까운 건물을 세우고, 쪽으로 그린다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cellOf, cellsNear, inKorea, distance, splitAddr, shortAddr, floorOf, buildingsNear, distanceLabel, HERE_FAR, CELL_LAT } from '../src/here.js';
+import { cellOf, cellsNear, inKorea, distance, splitAddr, shortAddr, floorOf, buildingsNear, buildingStats, distanceLabel, HERE_FAR, CELL_LAT } from '../src/here.js';
 import { signAll, hereBody, hereTally, demoPicks } from '../src/render.js';
 import { handleFetch } from '../src/app.js';
 import { row, miniAssets, HERE_ROWS, HERE_AT } from './helpers.mjs';
@@ -181,4 +181,55 @@ test('건물 쪽의 층: 창에는 불이 켜졌는데 간판의 과목에는 �
   // 이름에는 피부과가 있는데 등록 전문의 수가 0: 자료가 어긋나 「없음」이라 말하지 않는다
   assert.match(t, /<li class="floor floor--na" id="h-d4">\s*<span class="plate"[^>]*>5F<\/span>\s*<span class="floor__sign">.*?<\/span>\s*<p class="facts"><b>간판에는 피부과, 등록 전문의 수는 0<\/b>/);
   assert.match(t, /물을 말 복사/);
+});
+
+test('주간 갱신 뒤의 /here: 새 주에 처음 불린 층은 넣고, 다시 받은 질문에서 빠진 층은 뺀다. 저장소가 멈추면 스냅샷 그대로', async () => {
+  const G = 'services-health-dermatology--seoul-gangnam';
+  const index = { ...site.index, week: '2026-12-27', qs: { ...site.index.qs, [G]: ['2026-12-27', ...site.index.qs[G].slice(1)] } };
+  const asked = [];
+  const obj = {
+    overlay: async () => ({ week: '2026-12-27', fresh: { [G]: '2026-12-27' }, index }),
+    // 새 주의 강남 피부과 답: 가람피부과의원(…01)은 그대로, 다솜의원(…02)은 빠지고, 시험내과의원(cc…01)이 새로 불렸다
+    calledAmong: async (ids) => { asked.push(ids); return { aaaaaaaaaa01: [G], cccccccccc01: [G] }; },
+    clinic: async (id) => (id === 'aaaaaaaaaa01' ? { row: null, sido: 'seoul', m: [[G, '가람피부과', [0, 1, 2]]] }
+      : id === 'cccccccccc01' ? { row: HERE_ROWS[2], sido: 'seoul', m: [[G, '시험내과', [0, 3]]] } : null),
+    question: async () => null, status: async () => ({}),
+  };
+  const fresh = { ...env, STORE: { idFromName: () => 'x', get: () => obj } };
+  const res = await handleFetch(new Request('https://ganpan.example/here'), fresh, {});
+  const t = await res.text();
+  assert.equal(asked.length, 1); assert.ok(asked[0].includes('cccccccccc02') && asked[0].length === 5, '건물들의 층을 한 번에 묻는다');
+  const li = (id) => t.slice(t.indexOf(`id="h-${id}"`), t.indexOf('</li>', t.indexOf(`id="h-${id}"`)));
+  assert.match(li('aaaaaaaaaa01'), /AI가 부른 곳<\/b> 「강남구 피부과 추천」에 AI 6곳 중 <b>3곳<\/b>[\s\S]*2026년 12월 27일 주/);
+  assert.match(li('aaaaaaaaaa02'), /이번 주 AI가 부르지 않은 곳/);
+  assert.match(li('cccccccccc01'), /AI가 부른 곳<\/b> 「강남구 피부과 추천」에 AI 6곳 중 <b>2곳<\/b>/);
+  assert.match(t, /이번 주에 AI가 부른 곳은 <b>2곳<\/b>/);
+
+  // 저장소가 대답하지 않으면 정적 스냅샷의 표로 그린다(쪽은 그대로 열린다)
+  const stuck = { ...env, STORE: { idFromName: () => 'x', get: () => ({ ...obj, calledAmong: () => new Promise(() => {}), clinic: () => new Promise(() => {}) }) } };
+  const s = await (await handleFetch(new Request('https://ganpan.example/here'), stuck, {})).text();
+  assert.equal(floors(s), 5); assert.match(s, /id="h-aaaaaaaaaa02"[\s\S]*?AI가 부른 곳/);
+});
+
+test('건물로 세기: AI가 부른 곳이 든 건물과, 같은 건물에서 부르지 않은 곳', () => {
+  const s = buildingStats(HERE_ROWS, new Set(['aaaaaaaaaa01', 'aaaaaaaaaa02', 'cccccccccc03']));
+  // 시험로 10(네 곳 중 둘을 부름), 시험로 20(한 곳, 부름), 먼길 1(한 곳, 부르지 않음)
+  assert.deepEqual(s, { buildings: 3, shared: 1, withAi: 2, inAi: 5, aiIn: 3, notAi: 2, mixed: 1 });
+  assert.deepEqual(buildingStats([], new Set()), { buildings: 0, shared: 0, withAi: 0, inAi: 0, aiIn: 0, notAi: 0, mixed: 0 });
+  const o = { state: 'ex', list: buildingsNear(HERE_ROWS, HERE_AT.lat, HERE_AT.lng), called: new Set(), mentions: {}, week: '2026-12-27', regMonth: '2026-09', qCount: 4, exLabel: '시험 자리' };
+  const t = String(hereBody({ ...o, sum: { week: '2026-12-20', regMonth: '2026-09', ...s } }));
+  assert.match(t, /AI가 부른 병원 3곳은 건물 <b>2채<\/b>에 들어 있습니다\. 그 건물들에 등록된 병·의원은 5곳이고, 같은 건물의 나머지 <b class="hl">2곳\(40%\)<\/b>은 질문 4개의 AI 답에 한 번도 나오지 않았습니다\./);
+  assert.match(t, /<span class="wk">2026년 12월 20일 주<\/span> · 등록 자료 2026년 9월 · 쉼표 앞/);                    // 센 주를 그대로 적는다(갱신된 주가 아니라)
+  assert.match(t, /답에 나오지 않았다고 못한 곳이라는 뜻은 아닙니다/);
+  assert.doesNotMatch(String(hereBody(o)), /전국의 건물로 세어 보면/);                          // 센 값이 없으면 그리지 않는다
+});
+
+test('건물 쪽 첫 문장: 부른 곳이나 작은 글씨 의원이 없으면 「0곳」이라 하지 않고 없다고 적는다', () => {
+  const rows = [
+    row('e1', '가온정형외과의원', { subj: { 2: 1 }, sp: 1, doctors: 1, addr: '서울특별시 강남구 시험로 40, 2층 (역삼동)', x: 127.05, y: 37.51 }),
+    row('e2', '나래안과의원', { subj: { 3: 2 }, sp: 2, doctors: 2, addr: '서울특별시 강남구 시험로 40, 3층 (역삼동)', x: 127.05, y: 37.51 }),
+  ];
+  const o = { state: 'mine', list: buildingsNear(rows, 37.51, 127.05), called: new Set(), mentions: {}, week: '2026-12-20', regMonth: '2026-09', qCount: 1, exLabel: '' };
+  assert.match(String(hereBody(o)), /병·의원 <b>2곳<\/b> 가운데 이번 주에 AI가 부른 곳은 <b>없고<\/b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 없습니다\./);
+  assert.match(String(hereBody({ ...o, called: new Set(['e1']) })), /AI가 부른 곳은 <b>1곳<\/b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 없습니다\./);
 });

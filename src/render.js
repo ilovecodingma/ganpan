@@ -486,7 +486,7 @@ ${b0 ? html`<p class="lead">${mine
     : html`예시로 고른 자리(${o.exLabel})에서 가장 가까운 병원 건물은 ${where}입니다.`}
  ${b0.total === 1
     ? html`이 건물에 등록된 병·의원은 한 곳이고, 이번 주에 AI가 ${t.ai ? '부른' : '부르지 않은'} 곳입니다.`
-    : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 <b>${t.ai}곳</b>, 간판에 작은 글씨 「진료과목」이 붙는 의원은 <b class="hl">${t.jr}곳</b>입니다.`}</p>
+    : html`이 건물에 등록된 병·의원 <b>${b0.total}곳</b> 가운데 이번 주에 AI가 부른 곳은 ${t.ai ? html`<b>${t.ai}곳</b>,` : html`<b>없고</b>,`} 간판에 작은 글씨 「진료과목」이 붙는 의원은 ${t.jr ? html`<b class="hl">${t.jr}곳</b>입니다.` : '없습니다.'}`}</p>
 <p class="meta">AI 답 출처: <a href="${GR}" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.week)}</span> 질문 ${num(o.qCount)}개 · 등록 자료 ${monthLabel(o.regMonth)}</p>
 ${hereBldg(b0, o)}
 <p class="fine">층은 등록 주소에 적힌 층·호수대로 놓았습니다. 간판 그림은 등록 이름과 진료과목으로 그린 것이고 실제 간판 사진이 아닙니다. 창 하나가 과목을 가리지 않고 등록된 전문의 한 명, 꺼진 창 셋은 0명. 한의원과 치과는 의과 전문의 자료와 견주지 않아 창을 그리지 않았습니다.</p>
@@ -499,6 +499,10 @@ ${hereBldg(b, o)}</details>`;
   })}</section>` : ''}`
     : html`<div class="empty"><p class="empty__t">${mine ? `여기서 ${HERE_FAR}m 안에 등록된 병·의원이 없습니다.` : '예시 자리의 자료를 읽지 못했습니다.'}</p>
 <p><a href="/">지역과 진료과로 보기</a> · <a href="/find">병원 이름으로 찾기</a></p></div>`}
+${o.sum && o.sum.withAi ? html`<section aria-labelledby="sum-h"><h2 class="h2" id="sum-h">전국의 건물로 세어 보면</h2>
+<p class="lead">AI가 부른 병원 ${num(o.sum.aiIn)}곳은 건물 <b>${num(o.sum.withAi)}채</b>에 들어 있습니다. 그 건물들에 등록된 병·의원은 ${num(o.sum.inAi)}곳이고, 같은 건물의 나머지 <b class="hl">${num(o.sum.notAi)}곳(${Math.round((100 * o.sum.notAi) / o.sum.inAi)}%)</b>은 질문 ${o.qCount}개의 AI 답에 한 번도 나오지 않았습니다.</p>
+<p class="fine">질문은 진료과 ${Object.keys(LEAVES).length}개만 다룹니다. 내과·치과·한의원처럼 묻지 않은 과목의 병·의원도 나머지에 들어 있고, 답에 나오지 않았다고 못한 곳이라는 뜻은 아닙니다.</p>
+<p class="meta">AI 답 출처: <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a> <span class="wk">${weekLabel(o.sum.week)}</span> · 등록 자료 ${monthLabel(o.sum.regMonth)} · 쉼표 앞 도로명 주소가 같으면 한 건물로 셈</p></section>` : ''}
 ${howToRead(null)}`;
 }
 

@@ -6,7 +6,6 @@ const memo = new Map();   // 작은 정적 파일만 기억(인덱스·지역 �
 const MEMO_MS = 5 * 60 * 1000;
 // 큰 등록 자료 조각은 방금 쓴 몇 개만 들고 있는다(같은 시군구를 잇달아 찾을 때 다시 풀지 않게). 달마다 바뀌는 자료라 배포 전에는 변하지 않는다.
 const recent = new Map(); const RECENT_MAX = 6;
-const idSets = new WeakMap();   // snap/ids.json 배열 → Set (배열이 기억에 있는 동안만)
 function keep(path, v) {
   recent.delete(path); recent.set(path, v);
   if (recent.size > RECENT_MAX) recent.delete(recent.keys().next().value);
@@ -121,14 +120,32 @@ export class Data {
     return resolveRegion({ slug: region.slug, level: region.level, name_ko: region.name }, region.parent, idx);
   }
   async regShard(sido, i) { return this.big(`reg/${sido}/${i}.json`); }
+  /** 건물로 묶어 센 숫자(scripts/grid.mjs 가 스냅샷을 만든 주의 값으로 적어 둔다). 없으면 null */
+  async gridSummary() { return this.small('grid/summary.json'); }
   /** 좌표 격자 한 칸의 등록 자료 행들(scripts/grid.mjs 가 만든다). 병·의원이 없는 칸은 파일이 없어 빈 배열 */
   async gridCell(a, g) { return (await this.big(`grid/${a}/${g}.json`)) || []; }
-  /** 이번 스냅샷에서 AI가 한 번이라도 부른 병원 id 묶음. 건물 한 채를 그릴 때 부른 곳만 골라 자세히 읽으려는 것이다 */
-  async calledIds() {
-    const list = (await this.small('snap/ids.json')) || [];
-    let set = idSets.get(list);
-    if (!set) { set = new Set(list); idSets.set(list, set); }
-    return set;
+  /**
+   * 이 병원들 가운데 지금 자료에서 AI가 부른 곳(Set). 건물 한 채의 층들을 한 번에 가린다(/here).
+   * 정적 스냅샷의 표(snap/called.json)에서 그 병원을 부른 질문을 찾되, 주간 갱신으로 다시 받은 질문은 저장소의 새 답을 따른다:
+   * 새 주에 처음 불린 곳은 넣고, 다시 받은 질문에서만 불렸다가 빠진 곳은 뺀다. 저장소가 느리거나 실패하면 정적 표 그대로.
+   */
+  async calledIn(ids) {
+    const base = (await this.small('snap/called.json')) || { slugs: [], m: {} };
+    const ov = await this.overlay();
+    const fresh = ov && ov.fresh && Object.keys(ov.fresh).length ? ov.fresh : null;
+    let extra = null;
+    if (fresh && ids.length) {
+      try { extra = (await withTimeout(this.store().calledAmong(ids), 1500)) || {}; } catch (e) {
+        this.notes.push(e && e.message === 'timeout' ? 'slow-store' : 'store-error');
+      }
+    }
+    const out = new Set();
+    for (const id of ids) {
+      const st = base.m[id] || [];
+      if (!extra) { if (st.length) out.add(id); continue; }
+      if (st.some((i) => !fresh[base.slugs[i]]) || (extra[id] && extra[id].some((s) => fresh[s]))) out.add(id);
+    }
+    return out;
   }
   /** 조각의 맞추기용 열쇠(scripts/keys.mjs). 없으면 null */
   async regKeys(sido, i) { return this.big(`reg/${sido}/${i}.k.json`); }

@@ -95,6 +95,11 @@ test('새 주 측정이 끝나면 저장한 질문을 다시 읽어 덮는다', 
   assert.equal(q.week, '2026-12-20'); assert.equal(q.tally.one, 3);
   const ov = store.meta('overlay');
   assert.equal(ov.week, '2026-12-20'); assert.equal(ov.fresh[SLUG], '2026-12-20');
+  // 건물 한 채의 층들을 한 번에 물으면(/here) 갱신분에서 불린 곳만, 부른 질문과 함께 돌려준다. id 꼴이 아닌 값은 버린다
+  const ids = store.pairsOf(SLUG).map((x) => x[0]);
+  const among = store.calledAmong([...ids, 'ffffffffffff', "x' OR 1=1 --", ...ids]);
+  assert.deepEqual(Object.keys(among).sort(), ids.slice().sort()); assert.ok(ids.length === 3 && ids.every((id) => among[id].length === 1 && among[id][0] === SLUG));
+  assert.deepEqual(store.calledAmong([]), {});
   assert.deepEqual(ov.index.qs[SLUG].slice(0, 4), ['2026-12-20', 3, 3, 2]);
   // 이름으로 가른 수(nm): 등록 이름에 과목이 든 한 곳은 전문의 등록, 과목이 없는 의원 두 곳은 등록 없음
   assert.deepEqual(ov.index.leaves['services-health-dermatology'].uniq, { one: 3, zero: 2, unsure: 0, nm: { s: [1, 1], c: [2, 0, 2], o: [0, 0, 0] } });

@@ -335,9 +335,21 @@ export function pairsAndMentions(q, modelIds) {
 
 /**
  * 질문 결과 한 묶음으로 스냅샷 파일 한 벌을 만든다(디스크에 쓰지 않는다).
- * 돌려주는 files 의 키는 public/data/snap 아래 경로: q/{slug}.json, h/{앞 두 글자}.json, pairs/{leaf}.json, tallies.json, index.json, regions.json, ids.json
+ * 돌려주는 files 의 키는 public/data/snap 아래 경로: q/{slug}.json, h/{앞 두 글자}.json, pairs/{leaf}.json, tallies.json, index.json, regions.json, ids.json, called.json
  * @param {{results: Map<string, any>, regions: any[], regIndex: any, loadShard: Function, now?: Date}} o
  */
+/** 병원 id → 그 병원을 부른 질문들. 질문 slug 는 표(slugs)에 한 번만 적고 번호로 가리킨다: {slugs: [...], m: {id: [번호, …]}} */
+export function calledTable(clinics) {
+  const slugs = []; const no = new Map(); const m = {};
+  for (const id of [...clinics.keys()].sort()) {
+    m[id] = [...new Set(clinics.get(id).m.map((x) => x[0]))].map((s) => {
+      if (!no.has(s)) { no.set(s, slugs.length); slugs.push(s); }
+      return no.get(s);
+    });
+  }
+  return { slugs, m };
+}
+
 export async function assemble({ results, regions, regIndex, loadShard, dups = null, now = new Date() }) {
   const byId = new Map(regions.map((r) => [r.id, r]));
   const places = placesOf(regions, regIndex);
@@ -378,5 +390,6 @@ export async function assemble({ results, regions, regIndex, loadShard, dups = n
   const withKids = new Set(slimAll.filter((r) => r.leaves.length && r.parent).map((r) => r.parent));
   files['regions.json'] = slimAll.filter((r) => r.leaves.length || withKids.has(r.slug));
   files['ids.json'] = [...clinics.keys()].sort();
+  files['called.json'] = calledTable(clinics);
   return { files, index, questions };
 }

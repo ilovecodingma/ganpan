@@ -148,3 +148,28 @@ export function distanceLabel(d) {
   if (d < 15) return '바로 앞';
   return `약 ${Math.round(d / 10) * 10}m`;
 }
+
+/**
+ * 등록 자료 전체를 건물(쉼표 앞 도로명 주소)로 묶어 센다. called 는 AI가 부른 병원 id 묶음(Set).
+ * buildings 건물 수, shared 병·의원이 둘 이상 든 건물, withAi AI가 부른 곳이 든 건물, inAi 그 건물들에 등록된 병·의원,
+ * aiIn 그 가운데 AI가 부른 곳, notAi 부르지 않은 곳, mixed 부른 곳과 부르지 않은 곳이 함께 든 건물.
+ */
+export function buildingStats(rows, called) {
+  const by = new Map();
+  for (const r of rows) {
+    const k = splitAddr(r[4]).key;
+    if (!k) continue;
+    let b = by.get(k);
+    if (!b) { b = [0, 0]; by.set(k, b); }
+    b[0]++;
+    if (called.has(r[0])) b[1]++;
+  }
+  const s = { buildings: by.size, shared: 0, withAi: 0, inAi: 0, aiIn: 0, notAi: 0, mixed: 0 };
+  for (const [n, a] of by.values()) {
+    if (n > 1) s.shared++;
+    if (!a) continue;
+    s.withAi++; s.inAi += n; s.aiIn += a; s.notAi += n - a;
+    if (a < n) s.mixed++;
+  }
+  return s;
+}
