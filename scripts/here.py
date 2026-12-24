@@ -47,6 +47,8 @@ with sync_playwright() as p:
     check(pick and pick['y'] + pick['height'] <= 780, f"첫 화면 높이 안에 「간판 보기」 단추 — 아래 끝 {round(pick['y'] + pick['height'])}px")
     check(here and here['y'] + here['height'] <= 780, f"첫 화면 높이 안에 위치 단추 — 아래 끝 {round(here['y'] + here['height'])}px")
     check(sign and sign['y'] + sign['height'] <= 780, f"첫 화면 높이 안에 본보기 건물의 첫 간판 — 아래 끝 {round(sign['y'] + sign['height'])}px")
+    dark = box('.bldg--demo .floor--off .win')
+    check(dark and dark['y'] + dark['height'] <= 780, f"첫 화면 높이 안에 전문의가 없는 층의 꺼진 창 — 아래 끝 {round(dark['y'] + dark['height']) if dark else '없음'}px")
     check(pg.locator('.bldg--demo .floor').count() >= 2 and pg.locator('.bldg--demo .win').count() >= 2, f"본보기 건물에 층 {pg.locator('.bldg--demo .floor').count()}개와 창")
     tidy(pg, '첫 화면')
     if SHOTS: pg.screenshot(path=os.path.join(SHOTS, 'home-390.png'))

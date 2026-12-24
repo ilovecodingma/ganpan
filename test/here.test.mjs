@@ -139,7 +139,7 @@ test('/here: 위치 없이 열면 예시 자리의 건물, 위치를 보내면 �
   assert.equal((await get('/here', { method: 'PUT' })).res.status, 405);
 });
 
-test('첫 화면: 고르기 칸 아래에 위치 단추와, 강남 피부과 질문의 건물 세 층이 바로 서 있다', async () => {
+test('첫 화면: 고르기 칸 아래에 위치 단추와, 강남 피부과 질문의 건물(불 켜진 층과 꺼진 층)이 바로 서 있다', async () => {
   const { text } = await get('/');
   assert.match(text, /<form class="here" action="\/here" method="post" data-here>/);
   assert.match(text, /지금 서 있는 건물의 간판 보기/);
@@ -153,7 +153,7 @@ test('첫 화면: 고르기 칸 아래에 위치 단추와, 강남 피부과 질
   assert.match(text, /<a href="\/here">지금 여기<\/a>/);
 });
 
-test('본보기 건물에 세울 층: 가장 여러 AI가 부른 두 곳과, 전문의 등록이 없는 곳 가운데 가장 여러 AI가 부른 한 곳', () => {
+test('본보기 건물에 세울 층: 전문의가 등록된 곳과 등록이 없는 곳을 하나씩, 여러 AI가 부른 것부터', () => {
   const D = 'services-health-dermatology';
   const mk = (n, subj) => ({ id: 'h' + n, st: 'one', m: [0] });
   const hosp = {
@@ -161,10 +161,10 @@ test('본보기 건물에 세울 층: 가장 여러 AI가 부른 두 곳과, 전
     h4: row('h4', '라의원', { subj: { 0: 0 }, sp: 0, gp: 1, doctors: 1 }), h5: row('h5', '마의원', { subj: { 0: 0 }, sp: 0, gp: 1, doctors: 1 }),
   };
   const q = { leaf: D, hosp, items: [mk(1), mk(2), { id: 'skip', st: 'none' }, mk(3), mk(4), mk(5)] };
-  assert.deepEqual(demoPicks(q).map((x) => [x.it.id, x.n, x.zero]), [['h1', 5, false], ['h2', 4, false], ['h4', 2, true]]);
-  // 등록 없는 곳이 없으면 위에서 세 곳
+  assert.deepEqual(demoPicks(q).map((x) => [x.it.id, x.n, x.zero]), [['h1', 5, false], ['h4', 2, true]]);
+  // 등록 없는 곳이 없으면 위에서 두 곳
   const all = { leaf: D, hosp, items: [mk(1), mk(2), mk(3)] };
-  assert.deepEqual(demoPicks(all).map((x) => [x.it.id, x.n]), [['h1', 3], ['h2', 2], ['h3', 1]]);
+  assert.deepEqual(demoPicks(all).map((x) => [x.it.id, x.n]), [['h1', 3], ['h2', 2]]);
   assert.deepEqual(demoPicks({ leaf: D, hosp, items: [] }), []);
 });
 

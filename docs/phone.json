@@ -6,7 +6,7 @@
   "smallTargets": 0,
   "h1": {
    "w": 328,
-   "h": 92,
+   "h": 61,
    "x": 16
   },
   "h1Font": 25.2,
@@ -30,7 +30,7 @@
   "btn": null,
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 624.984375
+  "firstFloorTop": 450.875
  },
  "question@360": {
   "viewport": 360,
@@ -387,7 +387,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 621.4375
+  "firstFloorTop": 617.4375
  },
  "clinic@360": {
   "viewport": 360,
@@ -462,7 +462,7 @@
   "smallTargets": 0,
   "h1": {
    "w": 358,
-   "h": 100,
+   "h": 67,
    "x": 16
   },
   "h1Font": 27.3,
@@ -486,7 +486,7 @@
   "btn": null,
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 634.265625
+  "firstFloorTop": 459.640625
  },
  "question@390": {
   "viewport": 390,
@@ -843,7 +843,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 628.15625
+  "firstFloorTop": 624.15625
  },
  "clinic@390": {
   "viewport": 390,
@@ -918,7 +918,7 @@
   "smallTargets": 0,
   "h1": {
    "w": 380,
-   "h": 106,
+   "h": 70,
    "x": 16
   },
   "h1Font": 28.84,
@@ -942,7 +942,7 @@
   "btn": null,
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 607.9375
+  "firstFloorTop": 464.953125
  },
  "question@412": {
   "viewport": 412,
@@ -1299,7 +1299,7 @@
   },
   "bodyFont": 16,
   "facts": 15,
-  "firstFloorTop": 604.9375
+  "firstFloorTop": 600.9375
  },
  "clinic@412": {
   "viewport": 412,

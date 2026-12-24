@@ -5,7 +5,7 @@
    색 여섯: 벽 --wall, 글자 --ink, 간판 초록 --sign, 틀 --frame, 불빛 --lit, 강조 빨강 --hl. 그라데이션·유리 상자·이모지·색 띠 카드는 쓰지 않는다. 대비는 본문 11.4:1, 보조 글자 6.2:1.
    글자: 본문 16px, 제목 clamp(25px,7vw,38px), 설명 13px 이상, 낱말에서 끊기(keep-all). 누르는 곳: 단추·걸러 보기·차림표 높이 44px 이상, 전화 단추는 층마다 가장 넓고 짙은 단추 하나.
    여백: 쪽 옆 16px, 구역 사이 34px 와 굵은 줄 4px 하나, 벽에는 40px 간격의 줄눈. 실측은 docs/phone.md(폭 360·390·412px, 16쪽).
-   첫 화면: 고르기 칸(두 칸 + 단추) → 위치 단추 → 본보기 건물. 폭 390·높이 780 화면에서 첫 간판이 접히기 전에 보여야 한다(scripts/here.py 가 잰다).
+   첫 화면: 두 줄 제목 → 한 칸 안에 고르기 한 줄과 위치 단추 → 본보기 건물. 폭 390·높이 780 화면에서 불 켜진 층과 꺼진 창 층이 함께 보여야 한다(scripts/here.py 가 잰다).
    지금 서 있는 건물·건물 쪽(.bldg--here): 질문이 아니라 실제 건물 한 채. 건물 쪽(/b)은 제목이 건물 이름이고 위치 단추 대신 「이 건물 알리기」(.act--b).
    층: 층 번호판(.plate)은 등록 주소의 층, 창 하나는 과목을 가리지 않고 등록된 전문의 한 명.
    한의원·치과, 의사 수 0, 이름과 전문의 수가 어긋난 곳은 창을 그리지 않는다(.floor--na). AI가 부른 층에는 노란 꼬리표(.who .ai) 하나. */
@@ -15,6 +15,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;background-image:linear-gradient(transparent 39px,rgba(0,0,0,.06) 39px);background-size:100% 40px}
 a{color:var(--sign);text-underline-offset:3px}
 :focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:#fff;padding:8px;z-index:9}
 .nb{white-space:nowrap}
 .top{background:var(--frame);color:#fff;padding:10px 16px 0}
@@ -110,14 +111,17 @@ main .notice{margin:12px 0}
 .pick label{display:grid;gap:4px;font-weight:800;font-size:14px}
 .pick select,.pick input{min-height:48px;font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--frame);border-radius:3px;background:var(--panel);color:var(--ink);width:100%}
 .pick textarea{min-height:168px;font:inherit;font-weight:400;font-size:16px;line-height:1.5;padding:10px;border:2px solid var(--frame);border-radius:3px;background:var(--panel);color:var(--ink);width:100%;resize:vertical}
-.pick--home{grid-template-columns:1fr 1fr;gap:10px 8px;padding:12px;margin:12px 0 8px}
+.pickbox{background:var(--wall2);border:4px solid var(--frame);padding:8px;margin:10px 0 6px}
+.pick--home{grid-template-columns:1fr 1fr auto;align-items:end;gap:6px;padding:0;margin:0;border:0;background:none}
 .pick--home label{min-width:0}
-.pick--home .btn{grid-column:1/-1}
+.pick--home select{padding:8px 4px 8px 6px}
+.pick--home .btn{min-height:48px;padding:9px 14px}
+@media (max-width:339px){.pick--home{grid-template-columns:1fr 1fr}.pick--home .btn{grid-column:1/-1}}
 /* 지금 서 있는 건물: 위치 단추 하나. 고르기 칸 바로 아래, 같은 너비 */
-.here{display:grid;gap:4px;margin:8px 0 2px}
-.here .btn{width:100%;min-height:50px;font-size:16px}
-.here__f{margin:4px 0 0}
-.demo .h2{margin-top:22px}
+.here{display:grid;gap:4px;margin:6px 0 0}
+.here .btn{width:100%;min-height:46px;font-size:15.5px}
+.demo .h2{margin:14px 0 4px;padding-top:8px;font-size:clamp(15px,4.3vw,20px)}
+.demo__sum{font-size:16.5px;font-weight:700;line-height:1.45;margin:2px 0 0}
 .demo__go{display:flex;margin:8px 0 18px}
 .bldg--demo .floor{padding-bottom:12px}
 .bldg--here .floor{padding-left:58px}
@@ -197,7 +201,6 @@ code{font-size:.92em;background:rgba(0,0,0,.08);padding:0 4px}
 @media (min-width:700px){
   .how__pair{grid-template-columns:1fr 1fr}
   .pick{grid-template-columns:1fr 1fr auto;align-items:end}
-  .pick--home{grid-template-columns:1fr 1fr auto}.pick--home .btn{grid-column:auto}
   .bldg--here .floor{padding-left:72px}.bldg--here .plate{width:50px}
   .pick--find{grid-template-columns:1fr 1fr 1fr auto}
   .pick--check{grid-template-columns:1fr 1fr}
